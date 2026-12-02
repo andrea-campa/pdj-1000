@@ -1,0 +1,196 @@
+package app.y1deck.ui;
+
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.text.TextUtils;
+
+/**
+ * Colours, type and drawing helpers. Every size is given in reference pixels of the
+ * Y1's 480x360 screen and scaled by {@link #u}, so layouts match the design on any
+ * density. Text uses Roboto Condensed, which Android 4.2 ships.
+ */
+public final class Ui {
+    // rekordbox greys
+    public static final int SCREEN = 0xFF161616, BAR = 0xFF262626, HEAD = 0xFF1D1D1D, RULE = 0xFF2B2B2B, WAVE_BG = 0xFF0E0E0E;
+    public static final int FG = 0xFFF2F2F2, DIM = 0xFFBCC1C8, FAINT = 0xFF9097A0, OFF = 0xFF474747;
+    public static final int ACCENT = 0xFF3D9BFF, SEL = 0xFF25405F, SEL_STRONG = 0xFF2F5685, OK = 0xFF52D37E, DANGER = 0xFFFF6B5E, INK = 0xFF0A0A0A;
+
+    /** rekordbox track colours, index 1..8 as stored in export.pdb. */
+    public static final int[] TRACK_COLORS = { 0, 0xFFF35FB0, 0xFFEF4444, 0xFFF59331, 0xFFEBCB2F, 0xFF43C463, 0xFF2EC4C9, 0xFF3D7FF2, 0xFF9D63F2 };
+    public static final String[] TRACK_COLOR_NAMES = { "None", "Pink", "Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple" };
+    /** Hot cue colours offered when editing a cue. */
+    public static final int[] CUE_COLORS = { 0xFF28E214, 0xFF2EC4C9, 0xFF3D7FF2, 0xFF9D63F2, 0xFFF35FB0, 0xFFF59331, 0xFFEBCB2F, 0xFFEF4444 };
+    public static final String[] CUE_COLOR_NAMES = { "Green", "Aqua", "Blue", "Purple", "Pink", "Orange", "Yellow", "Red" };
+
+    public static final float WIDTH = 480, STATUS = 30;
+
+    public final float u;
+    private final Typeface regular = Typeface.create("sans-serif-condensed", Typeface.NORMAL);
+    private final Typeface bold = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+    private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF rect = new RectF();
+    private final Path path = new Path();
+
+    public Ui(float widthPx) {
+        u = widthPx / WIDTH;
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    public float px(float ref) { return ref * u; }
+
+    public void rect(Canvas c, float l, float t, float r, float b, int color) {
+        fill.setColor(color);
+        c.drawRect(l, t, r, b, fill);
+    }
+
+    public void round(Canvas c, float l, float t, float r, float b, float radius, int color) {
+        fill.setColor(color);
+        rect.set(l, t, r, b);
+        c.drawRoundRect(rect, radius, radius, fill);
+    }
+
+    public void dot(Canvas c, float cx, float cy, float radius, int color) {
+        fill.setColor(color);
+        c.drawCircle(cx, cy, radius, fill);
+    }
+
+    public void ring(Canvas c, float cx, float cy, float radius, float width, int color) {
+        stroke.setColor(color);
+        stroke.setStrokeWidth(width);
+        c.drawCircle(cx, cy, radius - width / 2, stroke);
+    }
+
+    private TextPaint paint(float sizeRef, boolean isBold, int color) {
+        text.setTypeface(isBold ? bold : regular);
+        text.setTextSize(px(sizeRef));
+        text.setColor(color);
+        return text;
+    }
+
+    public float measure(CharSequence s, float sizeRef, boolean isBold) {
+        return paint(sizeRef, isBold, FG).measureText(s, 0, s.length());
+    }
+
+    /** One line of text, ellipsized to maxWidth (0 = no limit). align: -1 left, 0 centre, 1 right of x. Returns drawn width. */
+    public float text(Canvas c, CharSequence s, float x, float baseline, float sizeRef, int color, boolean isBold, float maxWidth, int align) {
+        if (s == null || s.length() == 0) return 0;
+        TextPaint p = paint(sizeRef, isBold, color);
+        CharSequence fitted = maxWidth > 0 ? TextUtils.ellipsize(s, p, maxWidth, TextUtils.TruncateAt.END) : s;
+        float w = p.measureText(fitted, 0, fitted.length());
+        float left = align < 0 ? x : align == 0 ? x - w / 2 : x - w;
+        c.drawText(fitted, 0, fitted.length(), left, baseline, p);
+        return w;
+    }
+
+    /** Wrapped text; draw it with {@link #draw(Canvas, StaticLayout, float, float)}. */
+    public StaticLayout wrap(CharSequence s, float sizeRef, int color, boolean isBold, float width) {
+        TextPaint p = new TextPaint(paint(sizeRef, isBold, color));
+        return new StaticLayout(s, p, (int) Math.max(1, width), Layout.Alignment.ALIGN_NORMAL, 1.15f, 0, false);
+    }
+
+    public void draw(Canvas c, StaticLayout layout, float x, float y) {
+        c.save();
+        c.translate(x, y);
+        layout.draw(c);
+        c.restore();
+    }
+
+    /** Baseline that vertically centres text of this size in a band. */
+    public float baseline(float top, float height, float sizeRef) {
+        Paint.FontMetrics m = paint(sizeRef, false, FG).getFontMetrics();
+        return top + height / 2 - (m.ascent + m.descent) / 2;
+    }
+
+    /** Line icons on a 16x16 grid, drawn at sizeRef. */
+    public void icon(Canvas c, String name, float x, float y, float sizeRef, int color) {
+        float s = px(sizeRef) / 16f;
+        stroke.setColor(color);
+        stroke.setStrokeWidth(1.7f * s);
+        path.reset();
+        switch (name) {
+            case "now": line(0.5f, 8, 3, 8); line(5, 5, 5, 11); line(8, 2, 8, 14); line(11, 5, 11, 11); line(14, 7, 14, 9); break;
+            case "list": line(2, 4, 14, 4); line(2, 8, 14, 8); line(2, 12, 9, 12); break;
+            case "note": path.moveTo(6, 12); path.lineTo(6, 3); path.lineTo(14, 1.5f); path.lineTo(14, 10.5f);
+                path.addCircle(4, 12, 2, Path.Direction.CW); path.addCircle(12, 10.5f, 2, Path.Direction.CW); break;
+            case "tag": path.moveTo(2, 2); path.lineTo(8, 2); path.lineTo(14, 8); path.lineTo(8, 14); path.lineTo(2, 8); path.close();
+                path.addCircle(5.5f, 5.5f, 1, Path.Direction.CW); break;
+            case "filter": path.moveTo(2, 3); path.lineTo(14, 3); path.lineTo(9.5f, 8.5f); path.lineTo(9.5f, 13); path.lineTo(6.5f, 14.5f); path.lineTo(6.5f, 8.5f); path.close(); break;
+            case "gear": line(2, 4, 14, 4); line(2, 8, 14, 8); line(2, 12, 14, 12);
+                path.addCircle(5, 4, 1.6f, Path.Direction.CW); path.addCircle(10.5f, 8, 1.6f, Path.Direction.CW); path.addCircle(7, 12, 1.6f, Path.Direction.CW); break;
+            case "folder": path.moveTo(2, 4); path.lineTo(6, 4); path.lineTo(7.5f, 5.5f); path.lineTo(14, 5.5f); path.lineTo(14, 13); path.lineTo(2, 13); path.close(); break;
+            case "chev": path.moveTo(6, 3); path.lineTo(11, 8); path.lineTo(6, 13); break;
+            case "check": path.moveTo(3.5f, 8.5f); path.lineTo(6.5f, 11.5f); path.lineTo(12.5f, 4.5f); break;
+            case "usb": line(8, 1.5f, 8, 11.5f); path.moveTo(5, 4.5f); path.lineTo(8, 1.5f); path.lineTo(11, 4.5f);
+                path.moveTo(4, 8); path.lineTo(4, 10); path.lineTo(8, 12); path.lineTo(12, 10); path.lineTo(12, 7.5f); path.addCircle(8, 13.5f, 1.4f, Path.Direction.CW); break;
+            default: return;
+        }
+        c.save();
+        c.translate(x, y);
+        c.scale(s, s);
+        stroke.setStrokeWidth(1.7f);
+        c.drawPath(path, stroke);
+        c.restore();
+    }
+
+    private void line(float x1, float y1, float x2, float y2) {
+        path.moveTo(x1, y1);
+        path.lineTo(x2, y2);
+    }
+
+    /** Play / pause glyph for the status bar and track rows. */
+    public void transport(Canvas c, boolean playing, float x, float y, float hRef, int color) {
+        float h = px(hRef), w = h * 0.9f;
+        fill.setColor(color);
+        if (playing) {
+            path.reset();
+            path.moveTo(x, y);
+            path.lineTo(x + w, y + h / 2);
+            path.lineTo(x, y + h);
+            path.close();
+            c.drawPath(path, fill);
+        } else {
+            c.drawRect(x, y, x + w * 0.33f, y + h, fill);
+            c.drawRect(x + w * 0.66f, y, x + w, y + h, fill);
+        }
+    }
+
+    public void battery(Canvas c, float x, float y, int percent, int color) {
+        float w = px(18), h = px(10);
+        stroke.setColor(color);
+        stroke.setStrokeWidth(px(1));
+        rect.set(x, y, x + w, y + h);
+        c.drawRoundRect(rect, px(2), px(2), stroke);
+        rect(c, x + px(2), y + px(2), x + px(2) + (w - px(4)) * Math.max(0, Math.min(100, percent)) / 100f, y + h - px(2), color);
+        rect(c, x + w + px(1), y + px(3), x + w + px(3), y + h - px(3), color);
+    }
+
+    /** Lettered square used for cue chips. */
+    public void chip(Canvas c, String letter, float x, float y, float sizeRef, int color) {
+        float s = px(sizeRef);
+        round(c, x, y, x + s, y + s, px(2), color);
+        text(c, letter, x + s / 2, baseline(y, s, sizeRef * 0.62f), sizeRef * 0.62f, INK, true, 0, 0);
+    }
+
+    /** "★★★☆☆" drawn as filled and empty stars. */
+    public void stars(Canvas c, int rating, float x, float baseline, float sizeRef) {
+        float step = measure("★", sizeRef, false) + px(2);
+        for (int i = 0; i < 5; i++) text(c, "★", x + i * step, baseline, sizeRef, i < rating ? FG : OFF, false, 0, -1);
+    }
+
+    public static String time(int ms, boolean tenths) {
+        int t = Math.max(0, ms);
+        int s = t / 1000;
+        String base = (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+        return tenths ? base + "." + (t / 100 % 10) : base;
+    }
+}

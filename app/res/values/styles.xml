@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Deck" parent="android:Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/screen</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <color name="screen">#FF161616</color>
+</resources>

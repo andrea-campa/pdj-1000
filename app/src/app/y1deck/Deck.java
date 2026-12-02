@@ -1,0 +1,332 @@
+package app.y1deck;
+
+import android.graphics.Bitmap;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import app.y1deck.export.Analysis;
+import app.y1deck.export.Cue;
+import app.y1deck.export.Keys;
+import app.y1deck.export.Library;
+import app.y1deck.export.Track;
+import app.y1deck.screens.HomeScreen;
+import app.y1deck.screens.NowPlayingScreen;
+import app.y1deck.ui.Row;
+import app.y1deck.ui.Screen;
+import app.y1deck.ui.Ui;
+
+/**
+ * The controller: screen stack, button meaning, transport and messages. Screens
+ * describe what they show; everything they share lives here.
+ */
+public final class Deck {
+    /** What screens may ask of the activity. */
+    public interface Host {
+        void startButtonSetup();
+        void buttonsLearned(java.util.Map<Button, Integer> codes);
+        void reread();
+        String exportPath();
+        /** Click or vibration for one wheel step, as set in Settings. */
+        void tick();
+        /** Turns the screen off; music keeps playing and any button turns it back on. */
+        void screenOff();
+    }
+
+    private static final long CENTRE_HOLD_MS = 600;
+    private final Runnable centreHold = this::centreHeldAlone;
+
+    public final Host host;
+    public final Prefs prefs;
+    public final Edits edits;
+    public final Filter filter = new Filter();
+    final ArtCache art;
+    private final DeckView view;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final List<Screen> stack = new ArrayList<Screen>();
+    private Library library;
+    private PlayerService player;
+
+    // the loaded track's analysis, read in the background
+    private Track analysed;
+    private Analysis analysis = Analysis.EMPTY;
+    private List<Cue> cues = new ArrayList<Cue>();
+
+    // input state
+    private boolean centreHeld, centreChord;
+    private long lastTick;
+    private int streak;
+
+    // messages
+    String toastText;
+    int toastColor;
+    String toastChip;
+    long toastUntil;
+
+    Deck(Host host, DeckView view, Prefs prefs, Edits edits) {
+        this.host = host;
+        this.view = view;
+        this.prefs = prefs;
+        this.edits = edits;
+        this.art = new ArtCache(new Runnable() { @Override public void run() { redraw(); } });
+    }
+
+    // ------------------------------------------------------------------ state
+
+    public Library library() { return library; }
+    public PlayerService player() { return player; }
+    public Track track() { return player == null ? null : player.track(); }
+    public boolean playing() { return player != null && player.playing(); }
+    public int positionMs() { return player == null ? 0 : player.positionMs(); }
+
+    void setPlayer(PlayerService p) {
+        player = p;
+        if (library != null) p.setLibrary(library);
+        redraw();
+    }
+
+    void setLibrary(Library lib) {
+        library = lib;
+        edits.apply(lib);
+        art.clear();
+        analysed = null;
+        if (player != null) player.setLibrary(lib);
+    }
+
+    /** Artwork for rows; null until decoded. */
+    public final Row.ArtSource artSource = new Row.ArtSource() {
+        @Override public Bitmap art(Track t, float sizePx) { return art.get(library, t, sizePx); }
+    };
+
+    public String keyLabel(String key) {
+        int code = Keys.code(key);
+        if (code == 0) return key;
+        return prefs.keyNotation() == Prefs.KEY_CAMELOT ? Keys.camelot(code) : Keys.classic(code);
+    }
+
+    public boolean keyMixes(String key) {
+        Track t = track();
+        return t != null && Keys.compatible(Keys.code(key), Keys.code(t.key));
+    }
+
+    /** The loaded track's analysis; EMPTY until read. Reading starts on first request. */
+    public Analysis analysis() {
+        Track t = track();
+        if (t != analysed) {
+            analysed = t;
+            analysis = Analysis.EMPTY;
+            cues = new ArrayList<Cue>();
+            if (t != null && library != null) {
+                Library lib = library;
+                worker.execute(() -> {
+                    Analysis a = Analysis.read(lib.resolve(t.analyzePath));
+                    main.post(() -> analysed(t, a));
+                });
+            }
+        }
+        return analysis;
+    }
+
+    private void analysed(Track t, Analysis a) {
+        if (analysed != t) return; // a newer track was loaded meanwhile
+        analysis = a;
+        List<Cue> stored = edits.cues(t);
+        cues = stored != null ? stored : new ArrayList<>(a.cues);
+        redraw();
+    }
+
+    /** Cues of the loaded track, with on-player edits applied, in time order. */
+    public List<Cue> cues() {
+        analysis();
+        return cues;
+    }
+
+    public void cuesEdited() {
+        java.util.Collections.sort(cues);
+        Track t = track();
+        if (t != null) edits.saveCues(t, cues);
+        redraw();
+    }
+
+    public void trackEdited(Track t) {
+        edits.saveTrack(t);
+        redraw();
+    }
+
+    // ------------------------------------------------------------------ navigation
+
+    public Screen top() { return stack.isEmpty() ? null : stack.get(stack.size() - 1); }
+
+    public void push(Screen s) {
+        stack.add(s);
+        s.onShow();
+        view.transition(1);
+    }
+
+    public void back() {
+        if (stack.size() > 1) {
+            stack.remove(stack.size() - 1);
+            top().onShow();
+            view.transition(-1);
+        } else if (track() != null) {
+            push(new NowPlayingScreen(this)); // Menu on Home returns to the player
+        }
+    }
+
+    public void home() {
+        if (stack.size() <= 1) return;
+        while (stack.size() > 1) stack.remove(stack.size() - 1);
+        top().onShow();
+        view.transition(-1);
+    }
+
+    /** Pops back to Now Playing, adding it if it is not on the stack. */
+    public void returnToPlayer() {
+        while (stack.size() > 1 && !(top() instanceof NowPlayingScreen)) stack.remove(stack.size() - 1);
+        if (!(top() instanceof NowPlayingScreen)) stack.add(new NowPlayingScreen(this));
+        top().onShow();
+        view.transition(-1);
+    }
+
+    void reset(Screen s) {
+        stack.clear();
+        stack.add(new HomeScreen(this));
+        if (s != null) stack.add(s);
+        top().onShow();
+        redraw();
+    }
+
+    public void replaceTop(Screen s) {
+        if (!stack.isEmpty()) stack.remove(stack.size() - 1);
+        push(s);
+    }
+
+    public void redraw() { view.postInvalidateOnAnimation(); }
+
+    public void toast(String text) { toast(text, null, 0); }
+
+    public void toast(String text, String chip, int chipColor) {
+        toastText = text;
+        toastChip = chip;
+        toastColor = chipColor;
+        toastUntil = SystemClock.uptimeMillis() + 1400;
+        redraw();
+    }
+
+    // ------------------------------------------------------------------ input
+
+    /** Fast turns move further: 1, 2 or 3 steps per tick. */
+    public int accel() {
+        long now = SystemClock.uptimeMillis();
+        streak = now - lastTick < 90 ? Math.min(streak + 1, 40) : 0;
+        lastTick = now;
+        return streak > 14 ? 3 : streak > 6 ? 2 : 1;
+    }
+
+    void wheel(int dir) {
+        Screen s = top();
+        if (s == null) return;
+        host.tick();
+        if (centreHeld && s.zoomable()) { chord(); s.zoom(dir); return; }
+        s.wheel(dir);
+    }
+
+    /** Centre acts on release: held alone it turns the screen off, held with Prev/Next or the wheel it zooms. */
+    void centreDown() {
+        centreHeld = true;
+        centreChord = false;
+        main.postDelayed(centreHold, CENTRE_HOLD_MS);
+    }
+
+    private void centreHeldAlone() {
+        centreChord = true; // the release must not also act as a press
+        host.screenOff();
+    }
+
+    private void chord() {
+        centreChord = true;
+        main.removeCallbacks(centreHold);
+    }
+
+    void centreUp(boolean cancel) {
+        main.removeCallbacks(centreHold);
+        boolean chord = centreChord;
+        centreHeld = false;
+        centreChord = false;
+        Screen s = top();
+        if (!chord && !cancel && s != null) s.centre();
+    }
+
+    /** A press of Menu, Prev, Next or Play (long = held past the hold time). */
+    void press(Button b, boolean longPress) {
+        Screen s = top();
+        if (s == null) return;
+        if (centreHeld && s.zoomable() && (b == Button.PREV || b == Button.NEXT)) {
+            chord();
+            s.zoom(b == Button.NEXT ? 1 : -1);
+            return;
+        }
+        if (s.press(b, longPress)) return;
+        switch (b) {
+            case MENU: if (longPress) home(); else back(); break;
+            case PLAY: playPause(); break;
+            case PREV: case NEXT:
+                int dir = b == Button.NEXT ? 1 : -1;
+                if (longPress) trackSkip(dir); else cueJump(dir);
+                break;
+            default: break;
+        }
+    }
+
+    // ------------------------------------------------------------------ transport
+
+    public void playFrom(List<Track> list, Track t, String from) {
+        if (player == null) return;
+        player.play(list, list.indexOf(t), 0);
+        push(new NowPlayingScreen(this));
+        toast("Playing from " + from);
+    }
+
+    public void playPause() {
+        if (player == null || player.track() == null) { toast("Pick a track to play"); return; }
+        player.toggle();
+        toast(player.playing() ? "Playing" : "Paused");
+    }
+
+    public void trackSkip(int dir) {
+        if (player == null || player.track() == null) return;
+        if (player.skip(dir)) toast((dir > 0 ? "Next: " : "Previous: ") + player.track().title);
+        else toast(dir > 0 ? "End of the list" : "Start of the list");
+    }
+
+    /** Jumps to the previous or next cue (hot or memory). Prev within 0.6 s of a cue goes to the one before. */
+    public void cueJump(int dir) {
+        if (player == null || player.track() == null) return;
+        int pos = player.positionMs();
+        Cue target = null;
+        List<Cue> list = cues();
+        if (dir > 0) {
+            for (Cue c : list) if (c.timeMs > pos + 50) { target = c; break; }
+        } else {
+            for (int i = list.size() - 1; i >= 0; i--) if (list.get(i).timeMs < pos - 600) { target = list.get(i); break; }
+        }
+        if (target != null) {
+            player.seek(target.timeMs);
+            toast((target.hot() ? (target.name.isEmpty() ? "Hot cue " + target.letter() : target.name) : "Memory cue") + " · " + Ui.time(target.timeMs, false),
+                    target.letter(), target.color);
+        } else if (dir < 0) {
+            player.seek(0);
+            toast("Track start");
+        } else {
+            toast("No more cues in this track");
+        }
+    }
+
+    void shutdown() { worker.shutdownNow(); }
+}

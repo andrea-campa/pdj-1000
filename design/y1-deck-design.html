@@ -1,0 +1,1058 @@
+<meta charset="utf-8">
+<title>Y1 Deck Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;700&display=swap">
+<style>
+/* Layout: the player at true size on the left (screen = 480×360 px, like the Y1), design notes on the right; stacks on narrow screens. Single dark look by choice. */
+:root{
+  --page:#0B0D11; --panel:#12151B; --line:#232932; --fg:#E8ECF1; --dim:#8D97A5; --faint:#7A8491;
+  --accent:#3D9BFF; --accent-ink:#06101C; --sel:#25405F; --sel-strong:#2F5685; --ok:#52D37E;
+  --screen:#161616; --bar:#262626; --head:#1D1D1D; --rule:#2B2B2B; --wave-bg:#0E0E0E;
+  --s-fg:#F2F2F2; --s-dim:#BCC1C8; --s-faint:#9097A0;
+  --shell:#1B1E23; --shell-edge:#2A2F37; --wheel:#23272D; --wheel-edge:#30353D;
+  --font-ui:"Roboto Condensed","Arial Narrow",sans-serif; /* Android 4.2 ships Roboto Condensed, so the app needs no bundled font */
+  --font-text:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+html,body{background:var(--page);color:var(--fg)}
+body{font-family:var(--font-text);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 48px}
+.wrap{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:auto minmax(0,1fr);gap:44px;align-items:start}
+@media (max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}.stage{justify-self:center}}
+.stage{position:sticky;top:16px}
+@media (max-width:980px){.stage{position:static}}
+
+/* ---------- device shell ---------- */
+.device-box{width:calc(540px*var(--s,1));height:calc(870px*var(--s,1))}
+.device{width:540px;height:870px;transform:scale(var(--s,1));transform-origin:0 0;position:relative;border-radius:46px;
+  background:linear-gradient(160deg,#23272D 0%,var(--shell) 45%,#15181C 100%);box-shadow:inset 0 0 0 1px var(--shell-edge),0 30px 60px rgba(0,0,0,.45);outline:none}
+.device:focus-visible{box-shadow:inset 0 0 0 1px var(--shell-edge),0 0 0 3px var(--accent)}
+.bezel{position:absolute;left:24px;top:28px;width:492px;height:372px;border-radius:10px;background:#000;box-shadow:inset 0 0 0 1px #000,0 0 0 1px #2c3138}
+.screen{position:absolute;left:6px;top:6px;width:480px;height:360px;overflow:hidden;background:var(--screen);font-family:var(--font-ui);color:var(--fg);
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;user-select:none}
+.wheel{position:absolute;left:90px;top:460px;width:360px;height:360px;border-radius:50%;touch-action:none;cursor:grab;
+  background:radial-gradient(circle at 50% 35%,#2A2E35,var(--wheel) 60%,#1D2025);box-shadow:inset 0 0 0 1px var(--wheel-edge),inset 0 -8px 20px rgba(0,0,0,.35)}
+.wheel:active{cursor:grabbing}
+.wl{position:absolute;color:#9AA3AF;font:600 15px/1 var(--font-ui);letter-spacing:.14em;display:grid;place-items:center;transition:color .12s}
+.wl.on{color:var(--accent)}
+.wl svg{width:22px;height:22px}
+.wl-menu{top:26px;left:50%;transform:translateX(-50%)}
+.wl-prev{left:24px;top:50%;transform:translateY(-50%)}
+.wl-next{right:24px;top:50%;transform:translateY(-50%)}
+.wl-play{bottom:24px;left:50%;transform:translateX(-50%)}
+.centre{position:absolute;left:50%;top:50%;width:136px;height:136px;margin:-68px 0 0 -68px;border-radius:50%;border:0;cursor:pointer;
+  background:radial-gradient(circle at 50% 30%,#2B3037,#1E2126);box-shadow:inset 0 0 0 1px var(--wheel-edge),0 2px 6px rgba(0,0,0,.4)}
+.centre.on,.centre:active{background:radial-gradient(circle at 50% 30%,#262A30,#1A1D21)}
+
+/* ---------- screen chrome (rekordbox greys, sized for a 2.4" screen: nothing under 12px, body text 15–20px) ---------- */
+.status{position:absolute;inset:0 0 auto 0;height:30px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;background:var(--bar);border-bottom:1px solid var(--rule);z-index:3}
+.status .st-title{flex:1;min-width:0;font-size:18px;font-weight:600;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status .st-ic{display:flex;align-items:center;gap:7px;color:var(--s-dim);font-size:15px;font-weight:500}
+.status svg{display:block}
+.st-clock{color:var(--s-fg);font-weight:600;margin-right:4px}
+.body{position:absolute;inset:30px 0 0 0}
+.body.in-push{animation:inPush .16s ease-out}.body.in-back{animation:inBack .16s ease-out}
+@keyframes inPush{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes inBack{from{transform:translateX(-28px);opacity:.4}to{transform:none;opacity:1}}
+.toast{position:absolute;left:50%;bottom:14px;transform:translate(-50%,8px);opacity:0;z-index:5;pointer-events:none;display:flex;align-items:center;gap:8px;white-space:nowrap;
+  padding:7px 14px;border-radius:2px;background:rgba(40,40,40,.97);box-shadow:0 0 0 1px #444,0 6px 16px rgba(0,0,0,.5);font-size:19px;font-weight:600;transition:opacity .15s,transform .15s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- lists ---------- */
+.list{position:absolute;inset:0;overflow:hidden;scroll-behavior:smooth}
+.thumb{position:absolute;right:2px;width:4px;border-radius:2px;background:rgba(255,255,255,.3);transition:top .15s,height .15s}
+.row{display:flex;align-items:center;gap:12px;min-height:60px;padding:0 16px 0 14px;border-bottom:1px solid var(--rule)}
+.row.sel{background:var(--sel)}
+.row.editing{background:var(--sel-strong)}
+.main{flex:1;min-width:0}
+.t1{font-size:23px;font-weight:600;line-height:1.15;color:var(--s-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2{font-size:17px;font-weight:500;color:var(--s-dim);line-height:1.25;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .ic{color:var(--s-dim);flex:none;display:grid}.row.sel .ic{color:var(--s-fg)}
+.chev{color:var(--s-faint);flex:none;display:grid}
+.detail{color:var(--s-dim);font-size:19px;font-weight:500;flex:none}
+.sec{padding:12px 14px 6px;font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--s-faint);border-bottom:1px solid var(--rule)}
+.colhead{display:flex;justify-content:space-between;gap:12px;padding:6px 16px 6px 14px;background:var(--head);font-size:14px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--s-faint);border-bottom:1px solid var(--rule)}
+.empty{padding:22px 16px;font-size:19px;color:var(--s-dim);line-height:1.35}
+.row-track{min-height:70px}
+.trk-meta{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none;line-height:1.05}
+.bpm{font-size:21px;font-weight:600;color:var(--s-fg)}
+.key{font-size:19px;font-weight:600;color:var(--s-dim)}
+.key.ok{color:var(--ok)}
+.playing-mark{display:inline-grid;vertical-align:1px;margin-left:6px;color:var(--accent)}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--c)}
+.dot.none{background:none;box-shadow:inset 0 0 0 2px #4A4A4A}
+.dot-in{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:0}
+.art{flex:none;width:52px;height:52px;border-radius:2px;background:#2A2A2A center/cover no-repeat;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.art-np{width:46px;height:46px}
+.art-hero{width:84px;height:84px}
+.row-action .t1{color:var(--accent)}
+.row-action.disabled .t1{color:var(--s-faint)}
+.row-action.danger .t1{color:#FF6B5E}
+.val .dot{width:14px;height:14px}
+/* text entry */
+.txt{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) 76px 34px;grid-template-columns:minmax(0,1fr)}
+.txt-box{padding:14px 16px;font-size:23px;font-weight:500;line-height:1.3;color:var(--s-fg);overflow:hidden;overflow-wrap:anywhere;background:var(--head)}
+.caret{display:inline-block;width:2px;height:25px;margin-left:1px;background:var(--accent);vertical-align:-4px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.ph{color:var(--s-faint);margin-left:8px;font-size:19px}
+.txt-strip{display:flex;align-items:center;justify-content:center;gap:4px;border-top:1px solid var(--rule)}
+.ch{min-width:44px;height:50px;padding:0 4px;display:grid;place-items:center;font-size:25px;font-weight:600;color:var(--s-dim)}
+.ch.word{font-size:17px;padding:0 8px}
+.ch.on{min-width:58px;height:64px;background:var(--sel-strong);color:#fff;font-size:32px;border-radius:2px}
+.ch.on.word{font-size:20px}
+.txt-hint{display:flex;justify-content:space-between;align-items:center;padding:0 14px;font-size:14px;color:var(--s-faint);border-top:1px solid var(--rule)}
+@media (prefers-reduced-motion:reduce){.caret{animation:none}}
+.val{display:flex;align-items:center;gap:7px;font-size:20px;font-weight:500;color:var(--s-dim);flex:none}
+.row.editing .val{color:var(--s-fg)}
+.arr{color:var(--accent);font-weight:700}
+.check{width:26px;height:26px;border-radius:2px;box-shadow:inset 0 0 0 2px #575757;display:grid;place-items:center;flex:none;color:#fff}
+.check.on{background:var(--accent);box-shadow:none}
+.row-field{min-height:54px}
+.flabel{width:92px;flex:none;font-size:16px;font-weight:500;color:var(--s-faint)}
+.fval{flex:1;min-width:0;font-size:20px;font-weight:500;color:var(--s-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px}
+.row-text{align-items:flex-start;padding-block:11px}
+.row-text .fval{white-space:normal;line-height:1.3;font-size:19px;display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.tagchip{font-size:17px;font-weight:500;padding:2px 8px;border-radius:2px;background:#2C2C2C;color:var(--s-fg)}
+.hero{display:flex;gap:12px;padding:14px 16px 12px 14px;border-bottom:1px solid var(--rule);background:var(--head)}
+.hero .dot{margin-top:8px}
+.hero-title{font-size:26px;font-weight:700;line-height:1.15}
+.hero-sub{font-size:19px;font-weight:500;color:var(--s-dim);margin:2px 0 4px}
+.stars{font-size:18px;letter-spacing:2px;color:var(--s-fg)}.stars i{font-style:normal;color:#474747}
+.chip{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:2px;background:var(--c);color:#0A0A0A;font-size:16px;font-weight:700;flex:none}
+.row-cue .ctime{font-size:20px;font-weight:500;color:var(--s-dim)}
+
+/* ---------- now playing ---------- */
+.np{position:absolute;inset:0;display:grid;grid-template-rows:54px 1fr 58px 58px;grid-template-columns:minmax(0,1fr)}
+.np-head{display:flex;align-items:center;gap:12px;padding:0 16px 0 14px;background:var(--head);border-bottom:1px solid var(--rule)}
+.np-title{font-size:24px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-sub{font-size:18px;font-weight:500;color:var(--s-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-detail{position:relative;background:var(--wave-bg)}
+.np-detail canvas,.np-over canvas{display:block}
+.ph{position:absolute;left:239px;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.45)}
+.ph::before{content:"";position:absolute;left:-4px;top:0;border:5px solid transparent;border-top-color:#fff}
+.np-info{display:flex;align-items:center;gap:16px;padding:0 16px 0 14px;border-block:1px solid var(--rule);background:var(--head)}
+.blk{display:flex;flex-direction:column;justify-content:center;line-height:1;min-width:0}
+.lbl{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--s-faint);margin-bottom:5px}
+.big{font-size:34px;font-weight:600}
+.blk-time{width:134px;flex:none}
+.blk-tags{flex:1 1 0;min-width:0}
+.np-info .blk:not(.blk-tags){flex:none}
+.np-tags{display:block;font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv{display:flex;align-items:center;gap:7px;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden}
+.nv .dimv{color:var(--s-dim);font-weight:500}
+.mv{font-size:28px;font-weight:600}
+.np-over{padding:6px 10px 0;background:var(--wave-bg)}
+
+/* ---------- message screens ---------- */
+.msg{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:0 30px}
+.msg h2{margin:0;font-size:27px;font-weight:700;line-height:1.15}
+.msg p{margin:0;font-size:19px;color:var(--s-dim);line-height:1.35}
+.msg ol{margin:2px 0 0;padding-left:24px;font-size:19px;color:var(--s-fg);line-height:1.45}
+.msg .ic-big{color:var(--accent)}
+.progress{height:8px;border-radius:2px;background:#2C2C2C;overflow:hidden}
+.progress span{display:block;height:100%;width:0;background:var(--accent);border-radius:2px}
+.msg .count{font-size:19px;color:var(--s-fg)}
+
+/* ---------- notes panel ---------- */
+.notes{min-width:0;display:grid;gap:26px;padding-top:6px}
+h1{margin:0 0 6px;font:700 22px/1.2 var(--font-text)}
+h2.h{margin:0 0 8px;font:600 15px/1.3 var(--font-text);color:var(--fg)}
+.lead{margin:0;max-width:62ch;color:var(--dim);font-size:14px}
+.keys{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:0;font-size:14px}
+.keys dt{color:var(--fg);font-weight:600;font-family:var(--font-ui);font-size:15px}
+.keys dd{margin:0;color:var(--dim)}
+kbd{font:600 12px/1 var(--font-ui);padding:3px 6px;border-radius:2px;background:#1C222B;color:var(--fg);box-shadow:inset 0 -1px 0 #0E1116;margin-right:3px}
+.jump{display:flex;flex-wrap:wrap;gap:8px}
+.jump button{font:500 13px/1 var(--font-text);color:var(--fg);background:var(--panel);border:1px solid var(--line);padding:8px 12px;border-radius:2px;cursor:pointer}
+.jump button:hover{background:#181C23}
+.jump button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.jump button[aria-current="true"]{background:var(--sel);border-color:rgba(61,155,255,.5);color:#fff}
+.card{border-top:1px solid var(--line);padding-top:14px}
+.card ul{margin:0;padding-left:18px;display:grid;gap:5px;color:#C5CCD6;max-width:66ch;font-size:14px}
+.card li::marker{color:var(--faint)}
+.hint{font-size:13px;color:var(--faint);margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){.body.in-push,.body.in-back{animation:none}.list{scroll-behavior:auto}.toast,.thumb{transition:none}}
+</style>
+
+<div class="wrap">
+  <div class="stage">
+    <div class="device-box" id="deviceBox">
+      <div class="device" id="device" tabindex="0" aria-label="Y1 player mock. Use arrow keys, Enter, Escape and Space.">
+        <div class="bezel">
+          <div class="screen" id="screen">
+            <div class="status"><div class="st-title" id="stTitle"></div><div class="st-ic" id="stIc"></div></div>
+            <div class="body" id="body"></div>
+            <div class="toast" id="toast"></div>
+          </div>
+        </div>
+        <div class="wheel" id="wheel">
+          <div class="wl wl-menu" data-z="menu">MENU</div>
+          <div class="wl wl-prev" data-z="prev"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14l-10-7z"/></svg></div>
+          <div class="wl wl-next" data-z="next"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l10-7z"/></svg></div>
+          <div class="wl wl-play" data-z="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5v14l9-7zM14 5h2.5v14H14zM19 5h2.5v14H19z"/></svg></div>
+          <button class="centre" id="centre" aria-label="Centre button"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <header>
+      <h1>Y1 Deck: UI mock</h1>
+      <p class="lead">Screen at real size (480 × 360). Example tracks. Fonts are the ones Android 4.2 has built in.</p>
+    </header>
+
+    <section>
+      <h2 class="h">Controls</h2>
+      <dl class="keys">
+        <dt>Wheel</dt><dd><kbd>↑</kbd><kbd>↓</kbd>, your mouse wheel, or drag round the wheel</dd>
+        <dt>Centre</dt><dd><kbd>Enter</kbd> or click the centre button</dd>
+        <dt>Menu</dt><dd><kbd>Esc</kbd> goes back. On Home it returns to the player. Hold it to go home.</dd>
+        <dt>Prev · Next</dt><dd><kbd>←</kbd><kbd>→</kbd> jump to the previous or next cue. Hold to change track.</dd>
+        <dt>Play/Pause</dt><dd><kbd>Space</kbd></dd>
+        <dt>Zoom</dt><dd>On Now Playing, hold <kbd>Enter</kbd> and press <kbd>←</kbd><kbd>→</kbd> or <kbd>↑</kbd><kbd>↓</kbd>. With the mouse, hold the centre button and scroll.</dd>
+      </dl>
+      <p class="hint">Click the player once so it gets your keys. Prev, Next and Play/Pause work the same on every screen.</p>
+    </section>
+
+    <section>
+      <h2 class="h">Screens</h2>
+      <div class="jump" id="jump"></div>
+    </section>
+
+    <section class="card">
+      <h2 class="h" id="notesTitle">On this screen</h2>
+      <ul id="notesList"></ul>
+    </section>
+
+    <section class="card">
+      <h2 class="h">Decisions</h2>
+      <ul>
+        <li>rekordbox colours and layout. Minimum text size 12 px; titles 20 px.</li>
+        <li>Prev/Next: jump between cues. Hold: change track.</li>
+        <li>Menu on Home: back to the player.</li>
+        <li>Reads export.pdb, exportExt.pdb and ANLZ files on the player. Nothing runs on the Mac.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2 class="h">Open questions</h2>
+      <ul>
+        <li>Should Prev and Next include memory cues, or hot cues only?</li>
+        <li>Should a track start from the beginning, or from its first memory cue like a CDJ?</li>
+        <li>Remaining time is the default, as on a CDJ. Keep it, or show elapsed?</li>
+        <li>"Y1 Deck" is a working name.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= constants & helpers ================= */
+const RATE = 150, LONG_MS = 450, STEP_RAD = Math.PI / 12;
+const LETTERS = 'ABCDEFGH';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = t => { t = Math.max(0, t); return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'); };
+const fmtTenth = t => { t = Math.max(0, t); return fmt(t) + '.' + (Math.floor(t * 10) % 10); };
+const $ = s => document.querySelector(s);
+function prng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dateFmt = s => { const [y, m, d] = s.split('-').map(Number); return `${d} ${MONTHS[m - 1]} ${y}`; };
+
+const COLORS = [null, ['Pink', '#F35FB0'], ['Red', '#EF4444'], ['Orange', '#F59331'], ['Yellow', '#EBCB2F'], ['Green', '#43C463'], ['Aqua', '#2EC4C9'], ['Blue', '#3D7FF2'], ['Purple', '#9D63F2']];
+const CUE_COLORS = ['#3CCB5A', '#2EC4C9', '#3D7FF2', '#9D63F2', '#F35FB0', '#F59331', '#EBCB2F', '#EF4444'];
+const MEM_COLOR = '#EF4444';
+const CLASSIC = { A: ['Abm', 'Ebm', 'Bbm', 'Fm', 'Cm', 'Gm', 'Dm', 'Am', 'Em', 'Bm', 'F#m', 'Dbm'], B: ['B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E'] };
+const parseKey = k => ({ n: parseInt(k, 10), l: k.slice(-1) });
+const compatible = (a, b) => { const x = parseKey(a), y = parseKey(b); if (x.n === y.n) return true; const d = (x.n - y.n + 12) % 12; return x.l === y.l && (d === 1 || d === 11); };
+
+const ICON = {
+  now: '<path d="M2 8h1M5 5v6M8 2v12M11 5v6M14 7v2"/>',
+  list: '<path d="M2 4h12M2 8h12M2 12h7"/>',
+  note: '<path d="M6 12V3l8-1.5v9"/><circle cx="4" cy="12" r="2"/><circle cx="12" cy="10.5" r="2"/>',
+  tag: '<path d="M2 2h6l6 6-6 6-6-6z"/><circle cx="5.5" cy="5.5" r="1"/>',
+  filter: '<path d="M2 3h12l-4.5 5.5V13l-3 1.5V8.5z"/>',
+  gear: '<path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5" cy="4" r="1.6" fill="currentColor"/><circle cx="10.5" cy="8" r="1.6" fill="currentColor"/><circle cx="7" cy="12" r="1.6" fill="currentColor"/>',
+  folder: '<path d="M2 4h4l1.5 1.5H14V13H2z"/>',
+  chev: '<path d="M6 3l5 5-5 5"/>',
+  check: '<path d="M3.5 8.5l3 3 6-7"/>',
+  usb: '<path d="M8 1.5v10M5 4.5l3-3 3 3M4 8v2l4 2 4-2V7.5"/><circle cx="8" cy="13.5" r="1.4"/>',
+};
+const icon = (name, size = 18, sw = 1.6) => `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
+const PLAY_SMALL = '<svg width="9" height="10" viewBox="0 0 9 10" fill="currentColor"><path d="M0 0l9 5-9 5z"/></svg>';
+const PAUSE_SMALL = '<svg width="9" height="10" viewBox="0 0 9 10" fill="currentColor"><path d="M0 0h3v10H0zM6 0h3v10H6z"/></svg>';
+const BATTERY = '<svg width="22" height="11" viewBox="0 0 22 11"><rect x=".5" y=".5" width="18" height="10" rx="2" fill="none" stroke="currentColor"/><rect x="2" y="2" width="12.6" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="2" height="4" rx="1" fill="currentColor"/></svg>';
+
+/* ================= example library ================= */
+const TAG_CATS = [
+  { name: 'Genre', tags: ['Tech House', 'Minimal', 'Deep', 'Electro'] },
+  { name: 'Components', tags: ['Vocal', 'Piano', 'Acid', 'Percussive'] },
+  { name: 'Situation', tags: ['Opener', 'Build-up', 'Peak', 'Closer'] },
+];
+const TAGS = TAG_CATS.flatMap((c, ci) => c.tags.map((name, i) => ({ id: `${ci}-${i}`, name, cat: c.name })));
+const tagByName = n => TAGS.find(t => t.name === n);
+const tagById = id => TAGS.find(t => t.id === id);
+
+// title, artist, album, label, bpm, key, length, rating, colour, tags, hot cues, comment, added, format
+const RAW = [
+  ['Low Tide Signal', 'Marla Venn', 'Shoreline EP', 'Harbour Tapes', 124, '8A', '6:12', 4, 6, ['Deep', 'Vocal', 'Opener'], 4, 'Vocal enters at the first break. Good opener after ambient.', '2026-10-02', 'FLAC 16-bit / 44.1 kHz'],
+  ['Ferrous', 'Okonkwo & Ritt', 'Ferrous / Alloy', 'Kiln Records', 128, '9A', '7:04', 5, 2, ['Tech House', 'Percussive', 'Peak'], 6, 'Long rolling intro. Mix in at A, out at F.', '2026-09-14', 'AIFF 16-bit / 44.1 kHz'],
+  ['Paper Lanterns', 'Hesse Duo', 'Lanterns', 'Ondule', 122, '7A', '6:40', 3, 5, ['Deep', 'Piano', 'Opener'], 3, 'Piano clashes with 9A. Keep it next to 6A to 8A.', '2026-08-30', 'FLAC 24-bit / 48 kHz'],
+  ['Night Bus to Vesterbro', 'Ilse Krog', 'Nordhavn', 'Harbour Tapes', 126, '8B', '6:55', 4, 7, ['Minimal', 'Percussive', 'Build-up'], 5, 'Good bridge from deep into minimal.', '2026-11-03', 'FLAC 16-bit / 44.1 kHz'],
+  ['303 Hours', 'Dan Albescu', 'Acid Weather', 'Kiln Records', 130, '10A', '6:20', 4, 4, ['Electro', 'Acid', 'Peak'], 5, 'Filter sweep in the break. Let it breathe.', '2026-07-21', 'MP3 320 kbps'],
+  ['Concrete Garden', 'Ruth Ng', 'Concrete Garden', 'Ondule', 125, '8A', '7:30', 5, 3, ['Tech House', 'Vocal', 'Build-up'], 6, 'Crowd favourite. The drop at C hits hard.', '2026-10-19', 'FLAC 16-bit / 44.1 kHz'],
+  ['Static Bloom', 'Telmo Ruas', 'Bloom', 'Ondule', 127, '9B', '5:58', 3, 8, ['Minimal', 'Acid', 'Build-up'], 4, '', '2026-11-11', 'AIFF 16-bit / 44.1 kHz'],
+  ['Slow Weather', 'Ana Kirsch', 'Slow Weather', 'Harbour Tapes', 120, '6A', '6:05', 4, 6, ['Deep', 'Piano', 'Closer'], 3, 'Closer. Long outro for the fade.', '2026-06-08', 'FLAC 24-bit / 44.1 kHz'],
+  ['Tunnel Vision (Dub)', 'Marla Venn', 'Tunnel Vision', 'Kiln Records', 128, '9A', '7:12', 4, 2, ['Tech House', 'Percussive', 'Peak'], 5, 'Dub works better than the vocal mix at peak time.', '2026-09-27', 'FLAC 16-bit / 44.1 kHz'],
+  ['Halogen', 'Brix & Ode', 'Halogen', 'Kiln Records', 129, '10A', '6:30', 5, 1, ['Electro', 'Vocal', 'Peak'], 6, 'Big vocal hook at C.', '2026-11-20', 'FLAC 16-bit / 44.1 kHz'],
+  ['Morning Ferry', 'Hesse Duo', 'Lanterns', 'Ondule', 118, '5A', '7:45', 3, 5, ['Deep', 'Vocal', 'Closer'], 3, '', '2026-05-17', 'MP3 320 kbps'],
+  ['Gridlock Prayer', 'Okonkwo & Ritt', 'Ferrous / Alloy', 'Kiln Records', 126, '8A', '6:48', 4, 3, ['Minimal', 'Percussive', 'Build-up'], 4, 'Tool track. Loop the intro.', '2026-10-30', 'AIFF 16-bit / 44.1 kHz'],
+  ['Copper Wire', 'Ilse Krog', 'Nordhavn', 'Harbour Tapes', 124, '7A', '6:22', 2, 0, ['Minimal', 'Acid'], 2, '', '2026-11-28', 'FLAC 16-bit / 44.1 kHz'],
+  ['Afterglow Theory', 'Ruth Ng', 'Afterglow', 'Ondule', 122, '8B', '8:02', 5, 7, ['Deep', 'Piano', 'Closer'], 5, 'Last-track material. Three-minute outro.', '2026-04-25', 'FLAC 24-bit / 48 kHz'],
+];
+
+const SEG_PLAN = [['intro', 32], ['build', 16], ['drop', 32], ['break', 16], ['drop', 32]];
+const CUE_NAMES = ['Intro', 'Build', 'Drop', 'Break', 'Drop 2', 'Outro'];
+const CUE_PRIORITY = [0, 2, 3, 4, 1, 5];
+
+function segments(tr) {
+  const bar = tr.beat * 4, total = Math.floor((tr.dur - tr.t0) / bar);
+  const k = Math.min(1, (total - 24) / SEG_PLAN.reduce((a, p) => a + p[1], 0));
+  let b = 0;
+  const segs = SEG_PLAN.map(([type, n]) => { const bars = Math.max(4, Math.round(n * k / 4) * 4); const s = { type, bar: b, bars }; b += bars; return s; });
+  segs.push({ type: 'outro', bar: b, bars: Math.max(4, total - b) });
+  for (const s of segs) { s.t = tr.t0 + s.bar * bar; s.end = Math.min(tr.dur, s.t + s.bars * bar); }
+  return segs;
+}
+function makeCues(tr, hot) {
+  const chosen = CUE_PRIORITY.slice(0, hot).sort((a, b) => a - b);
+  const cues = chosen.map((si, slot) => ({ kind: 'hot', slot, t: tr.segs[si].t, name: CUE_NAMES[si], color: CUE_COLORS[slot] }));
+  const outro = tr.segs[5];
+  cues.push({ kind: 'mem', t: tr.segs[0].t, name: 'First beat', color: MEM_COLOR });
+  cues.push({ kind: 'mem', t: Math.min(outro.t + tr.beat * 4 * 16, tr.dur - 8), name: 'Mix out', color: MEM_COLOR });
+  return cues.sort((a, b) => a.t - b.t || (a.kind === 'hot' ? -1 : 1));
+}
+const TRACKS = RAW.map((r, i) => {
+  const [title, artist, album, label, bpm, key, len, rating, color, tags, hot, comment, added, format] = r;
+  const [m, s] = len.split(':').map(Number);
+  const tr = { id: i + 1, title, artist, album, label, bpm, key, dur: m * 60 + s, rating, color, comment, added, format,
+    tags: tags.map(n => tagByName(n).id), genre: tags.find(n => TAG_CATS[0].tags.includes(n)) || '', beat: 60 / bpm, t0: 0.12 };
+  tr.segs = segments(tr);
+  tr.cues = makeCues(tr, hot);
+  return tr;
+});
+const byId = id => TRACKS.find(t => t.id === id);
+const PLAYLISTS = [
+  { id: 1, name: 'Gigs', folder: true, parent: 0 },
+  { id: 2, name: 'Warehouse, 28 Nov', parent: 1, tracks: [6, 2, 9, 10, 5, 12, 7] },
+  { id: 3, name: 'Rooftop warm-up', parent: 1, tracks: [3, 1, 8, 14, 11] },
+  { id: 4, name: 'Peak time', parent: 0, tracks: [2, 9, 10, 5, 6] },
+  { id: 5, name: 'Digging 2026', parent: 0, tracks: [13, 7, 4, 12, 1, 3] },
+  { id: 6, name: 'Afterhours', parent: 0, tracks: [8, 11, 14, 1] },
+  { id: 7, name: 'To check', parent: 0, tracks: [] },
+];
+const plTracks = pl => pl.tracks.map(byId);
+
+/* ================= synthetic waveforms (stand-in for ANLZ PWV5 data) ================= */
+// per segment: [kick, mids, hats, bass sustain] as a function of progress p (0..1)
+const LEVELS = {
+  intro: () => [.85, .25, .55, .15], build: p => [.65 - .35 * p, .4 + .35 * p, .5 + .45 * p, .1],
+  drop: () => [1, .7, .75, .4], break: () => [.04, .62, .3, 0], outro: p => [.85 - .6 * p, .22, .5 - .3 * p, .1],
+};
+function wave(tr) {
+  if (tr.w) return tr.w;
+  const n = Math.ceil(tr.dur * RATE), L = new Float32Array(n), M = new Float32Array(n), H = new Float32Array(n), rnd = prng(tr.id * 7919);
+  let si = 0, drift = .5;
+  for (let i = 0; i < n; i++) {
+    const t = i / RATE;
+    while (si < tr.segs.length - 1 && t >= tr.segs[si].end) si++;
+    const s = tr.segs[si], p = clamp((t - s.t) / (s.end - s.t), 0, 1), [k, m, h, b] = LEVELS[s.type](p);
+    drift = drift * .985 + rnd() * .015;
+    if (t < tr.t0) continue;
+    const bp = (t - tr.t0) / tr.beat, ph = bp - Math.floor(bp);
+    const kick = Math.exp(-ph * 8), hat = Math.exp(-Math.abs(ph - .5) * 16), snare = Math.floor(bp) % 2 ? Math.exp(-ph * 10) : 0;
+    const fade = Math.min(1, t / 1.5, (tr.dur - t) / 4);
+    L[i] = clamp((k * kick * .95 + b * .22 + rnd() * .04) * fade, 0, 1);
+    M[i] = clamp((m * (.12 + .3 * drift) + snare * .45 * m + rnd() * .05) * fade, 0, 1);
+    H[i] = clamp((h * (.1 + .6 * hat) + rnd() * .06) * fade, 0, 1);
+  }
+  return (tr.w = { L, M, H, n });
+}
+function aggMax(w, ia, ib) {
+  let l = 0, m = 0, h = 0;
+  for (let i = Math.max(0, ia), e = Math.min(w.n, ib); i < e; i++) { if (w.L[i] > l) l = w.L[i]; if (w.M[i] > m) m = w.M[i]; if (w.H[i] > h) h = w.H[i]; }
+  return [l, m, h];
+}
+function aggMean(w, ia, ib) {
+  let l = 0, m = 0, h = 0, c = 0;
+  for (let i = Math.max(0, ia), e = Math.min(w.n, ib); i < e; i++, c++) { l += w.L[i]; m += w.M[i]; h += w.H[i]; }
+  return c ? [Math.min(1, l / c * 2.2), Math.min(1, m / c * 1.6), Math.min(1, h / c * 1.4)] : [0, 0, 0];
+}
+// one place decides how a column looks in each waveform style
+function layers(mode, l, m, h) {
+  if (mode === 1) return [[l, '#2F6CF6'], [m * .8, '#E6A23C'], [h * .55, '#EEF1F5']];
+  const a = Math.max(l, m * .8, h * .6);
+  if (mode === 2) { const w = Math.round(h * 110); return [[a, `rgb(${40 + w},${110 + w},235)`]]; }
+  const mx = Math.max(l, m, h) || 1;
+  return [[a, `rgb(${Math.round(70 + 185 * l / mx)},${Math.round(50 + 170 * m / mx)},${Math.round(60 + 195 * h / mx)})`]];
+}
+function drawColumn(ctx, x, mid, half, lmh, grey) {
+  const ls = layers(state.settings.wave, ...lmh);
+  for (const [a, c] of grey ? [[Math.max(...ls.map(l => l[0])), '#4E4E4E']] : ls) {
+    if (a < .015) continue;
+    const hh = Math.max(1, a * half);
+    ctx.fillStyle = c; ctx.fillRect(x, mid - hh, 1, hh * 2);
+  }
+}
+function prepCanvas(cv, w, h) {
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { cv, ctx, w, h, dpr };
+}
+const cueLetter = c => c.kind === 'hot' ? LETTERS[c.slot] : 'M';
+const CANVAS_FONT = '700 12px "Roboto Condensed", "Arial Narrow", sans-serif';
+const FLAG = 13;
+function drawCueMark(ctx, x, c, top, bottom, flagY) {
+  ctx.globalAlpha = .6; ctx.fillStyle = c.color; ctx.fillRect(x, top, 1, bottom - top); ctx.globalAlpha = 1;
+  if (c.kind === 'hot') {
+    ctx.fillRect(x, flagY, FLAG, FLAG);
+    ctx.fillStyle = '#0A0A0A'; ctx.font = CANVAS_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(LETTERS[c.slot], x + FLAG / 2, flagY + FLAG / 2 + .5);
+  } else {
+    ctx.beginPath(); ctx.moveTo(x - 5, flagY + FLAG); ctx.lineTo(x + 6, flagY + FLAG); ctx.lineTo(x + .5, flagY + 5); ctx.fill();
+  }
+}
+const ZOOM_BARS = [2, 4, 8, 16, 32];
+const detailWindow = tr => ZOOM_BARS[state.zoom] * 4 * tr.beat;
+function drawDetail(c, tr, pos) {
+  const win = detailWindow(tr), { ctx, w, h } = c, W = wave(tr), pps = w / win, t0 = pos - win / 2, top = 15, mid = top + (h - top) / 2, half = (h - top) / 2 - 3;
+  const showBeats = ZOOM_BARS[state.zoom] <= 8;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fillRect(0, mid, w, 1);
+  for (let x = 0; x < w; x++) {
+    const ta = t0 + x / pps, ia = Math.floor(ta * RATE), ib = Math.floor((ta + 1 / pps) * RATE);
+    if (ib < 0 || ia >= W.n) continue;
+    drawColumn(ctx, x, mid, half, aggMax(W, ia, Math.max(ib, ia + 1)));
+  }
+  // rekordbox-style beat grid: faint white beat lines, red line on each bar
+  for (let b = Math.max(0, Math.ceil((t0 - tr.t0) / tr.beat)); ; b++) {
+    const t = tr.t0 + b * tr.beat; if (t > t0 + win) break;
+    const bar = b % 4 === 0; if (!bar && !showBeats) continue;
+    ctx.fillStyle = bar ? 'rgba(255,72,60,.75)' : 'rgba(255,255,255,.16)';
+    ctx.fillRect(Math.round((t - t0) * pps), top, 1, h - top);
+  }
+  for (const cue of tr.cues) {
+    if (cue.t < t0 - 2 || cue.t > t0 + win + 1) continue;
+    const x = Math.round((cue.t - t0) * pps);
+    drawCueMark(ctx, x, cue, top, h, cue.kind === 'hot' ? 0 : h - FLAG - 1);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = CANVAS_FONT; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText(`${ZOOM_BARS[state.zoom]} BARS`, w - 6, h - 5);
+}
+const overviewCache = new Map();
+function overviewBase(tr, w, h, dpr, grey = false) {
+  const key = `${tr.id}|${state.settings.wave}|${w}|${dpr}|${grey}`;
+  if (overviewCache.has(key)) return overviewCache.get(key);
+  const cv = document.createElement('canvas'); cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
+  const W = wave(tr), per = W.n / w, mid = h / 2, half = h / 2 - 1;
+  for (let x = 0; x < w; x++) drawColumn(ctx, x, mid, half, aggMean(W, Math.floor(x * per), Math.floor((x + 1) * per)), grey);
+  overviewCache.set(key, cv);
+  return cv;
+}
+// CDJ layout: memory cues as red triangles above, waveform, minute ticks, lettered hot cues below
+const OV = { mem: 8, wave: 26, tick: 5 };
+function drawOverview(c, tr, pos) {
+  const { ctx, w, h, dpr } = c, waveY = OV.mem, waveH = OV.wave, tickY = waveY + waveH, hotY = tickY + OV.tick, px = t => Math.round(t / tr.dur * (w - 1));
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(overviewBase(tr, w, waveH, dpr), 0, waveY, w, waveH);
+  const x = px(pos);
+  // played part turns grey, as in rekordbox and on CDJs
+  if (x > 0) ctx.drawImage(overviewBase(tr, w, waveH, dpr, true), 0, 0, x * dpr, waveH * dpr, 0, waveY, x, waveH);
+  ctx.fillStyle = 'rgba(255,255,255,.4)';
+  for (let m = 1; m * 60 < tr.dur; m++) ctx.fillRect(px(m * 60), tickY + 1, 1, 3);
+  for (const cue of tr.cues) {
+    const cx = px(cue.t);
+    ctx.fillStyle = cue.color;
+    if (cue.kind === 'mem') { ctx.beginPath(); ctx.moveTo(cx - 4.5, 0); ctx.lineTo(cx + 5.5, 0); ctx.lineTo(cx + .5, OV.mem - 1); ctx.fill(); continue; }
+    const fx = clamp(cx - FLAG / 2, 0, w - FLAG);
+    ctx.fillRect(fx, hotY, FLAG, FLAG);
+    ctx.fillStyle = '#0A0A0A'; ctx.font = CANVAS_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(LETTERS[cue.slot], fx + FLAG / 2, hotY + FLAG / 2 + .5);
+  }
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x - 1, waveY, 2, waveH + 2);
+  ctx.beginPath(); ctx.moveTo(x - 5, 0); ctx.lineTo(x + 5, 0); ctx.lineTo(x, OV.mem - 1); ctx.fill();
+}
+
+/* ================= app state ================= */
+const state = {
+  stack: [],
+  playing: true,
+  track: byId(6), pos: 98.4,
+  queue: plTracks(PLAYLISTS[1]), qi: 0,
+  settings: { key: 0, wave: 0, time: 0 },
+  zoom: 1, // index into ZOOM_BARS: 4 bars
+  filter: { bpm: 0, key: 0, rating: 0, color: 0, match: 0, tags: new Set([tagByName('Peak').id]) },
+};
+const keyLabel = k => state.settings.key === 0 ? k : CLASSIC[parseKey(k).l][parseKey(k).n - 1];
+// keys that mix with the loaded track turn green, as on a CDJ-3000
+const keyText = (k, plain) => `<span class="key${!plain && compatible(k, state.track.key) ? ' ok' : ''}">${esc(keyLabel(k))}</span>`;
+const dot = c => c ? `<span class="dot" style="--c:${COLORS[c][1]}"></span>` : '<span class="dot none"></span>';
+const inlineDot = c => c ? `<span class="dot dot-in" style="--c:${COLORS[c][1]}"></span>` : '';
+
+/* placeholder artwork: stands in for the JPEGs rekordbox exports to PIONEER/Artwork */
+const NO_ART = new Set([7, 13]);
+const artCache = new Map();
+function artUrl(tr) {
+  if (artCache.has(tr.id)) return artCache.get(tr.id);
+  const S = 96, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const x = cv.getContext('2d'), r = prng(tr.id * 104729);
+  if (NO_ART.has(tr.id)) {
+    x.fillStyle = '#2A2A2A'; x.fillRect(0, 0, S, S);
+    x.fillStyle = '#5E5E5E'; x.font = '52px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('♪', S / 2, S / 2 + 2);
+  } else {
+    const h1 = Math.floor(r() * 360), h2 = (h1 + 40 + r() * 120) % 360;
+    const g = x.createLinearGradient(0, 0, S, S); g.addColorStop(0, `hsl(${h1} 55% 38%)`); g.addColorStop(1, `hsl(${h2} 60% 16%)`);
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+    x.fillStyle = `hsl(${(h1 + 180) % 360} 70% 70% / .55)`; x.strokeStyle = x.fillStyle; x.lineWidth = 4;
+    const style = tr.id % 3;
+    if (style === 0) for (let i = 5; i > 0; i--) { x.beginPath(); x.arc(S * (.3 + r() * .4), S * (.3 + r() * .4), i * 9, 0, 7); x.stroke(); }
+    else if (style === 1) { x.rotate(-Math.PI / 4); for (let i = -6; i < 6; i++) x.fillRect(-S, i * 16 + r() * 4, S * 3, 5 + r() * 4); }
+    else for (let i = 0; i < 9; i++) x.fillRect(Math.floor(r() * 6) * 16, Math.floor(r() * 6) * 16, 16 * (1 + Math.floor(r() * 2)), 16);
+  }
+  const url = cv.toDataURL();
+  artCache.set(tr.id, url);
+  return url;
+}
+const art = (tr, cls = '') => `<span class="art ${cls}" style="background-image:url(${artUrl(tr)})"></span>`;
+const stars = r => `<span class="stars">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span>`;
+// My Tags in category order (Situation, Components, Genre): most useful in a set first
+const tagNames = tr => [...TAG_CATS].reverse().flatMap(c => tr.tags.map(tagById).filter(t => t.cat === c.name).map(t => t.name));
+const chip = c => `<span class="chip" style="--c:${c.color}">${cueLetter(c)}</span>`;
+const barsBeats = beats => { beats = Math.max(0, beats); return `${Math.floor(beats / 4)}.${Math.floor(beats % 4) + 1}`; };
+
+/* ================= filter (shared by My Tags and Filter) ================= */
+const BPM_OPTS = [
+  { label: () => 'Any' },
+  { label: c => `±3% of ${c.bpm}`, test: (b, c) => Math.abs(b - c.bpm) / c.bpm <= .03 },
+  { label: c => `±6% of ${c.bpm}`, test: (b, c) => Math.abs(b - c.bpm) / c.bpm <= .06 },
+  { label: () => '118 to 122', test: b => b >= 118 && b <= 122 },
+  { label: () => '122 to 126', test: b => b >= 122 && b <= 126 },
+  { label: () => '126 to 130', test: b => b >= 126 && b <= 130 },
+];
+const KEY_OPTS = [{ label: () => 'Any' }, { label: c => `Mixes with ${keyLabel(c.key)}`, test: (k, c) => compatible(k, c.key) }, { label: c => `Same as ${keyLabel(c.key)}`, test: (k, c) => k === c.key }];
+const RATING_OPTS = ['Any', '★★ and up', '★★★ and up', '★★★★ and up', '★★★★★ only'];
+const COLOR_OPTS = ['Any', ...COLORS.slice(1).map(c => c[0])];
+function matches(tr) {
+  const f = state.filter, cur = state.track;
+  if (BPM_OPTS[f.bpm].test && !BPM_OPTS[f.bpm].test(tr.bpm, cur)) return false;
+  if (KEY_OPTS[f.key].test && !KEY_OPTS[f.key].test(tr.key, cur)) return false;
+  if (f.rating && tr.rating < f.rating + 1) return false;
+  if (f.color && tr.color !== f.color) return false;
+  if (f.tags.size) { const has = id => tr.tags.includes(id); return f.match === 0 ? [...f.tags].every(has) : [...f.tags].some(has); }
+  return true;
+}
+const filtered = () => TRACKS.filter(matches);
+const activeFilters = () => { const f = state.filter; return (f.bpm > 0) + (f.key > 0) + (f.rating > 0) + (f.color > 0) + (f.tags.size > 0); };
+
+/* ================= row builders (every list is made from these) ================= */
+const Row = {
+  sec: label => ({ kind: 'sec', html: esc(label) }),
+  empty: text => ({ kind: 'empty', html: esc(text) }),
+  colhead: (left, right) => ({ kind: 'colhead', html: `<span>${esc(left)}</span><span>${esc(right)}</span>` }),
+  nav: ({ icon: ic, label, sub, detail, go }) => ({ sel: true, cls: 'row-nav', select: go,
+    html: `${ic ? `<span class="ic">${icon(ic)}</span>` : ''}<div class="main"><div class="t1">${esc(label)}</div>${sub ? `<div class="t2">${esc(sub)}</div>` : ''}</div>${detail != null ? `<span class="detail">${esc(detail)}</span>` : ''}<span class="chev">${icon('chev', 14)}</span>` }),
+  track: (tr, list, title) => ({ sel: true, cls: 'row-track', select: () => playFrom(list, tr, title),
+    html: `${art(tr)}<div class="main"><div class="t1">${esc(tr.title)}${tr === state.track ? `<span class="playing-mark">${state.playing ? PLAY_SMALL : PAUSE_SMALL}</span>` : ''}</div><div class="t2">${inlineDot(tr.color)}${esc(tr.artist)}</div></div><div class="trk-meta"><span class="bpm">${tr.bpm}</span>${keyText(tr.key)}</div>` }),
+  value: ({ label, opts, get, set, swatch }) => ({ sel: true, cls: 'row-value', editable: true,
+    render: editing => { const o = opts(); return `<div class="main"><div class="t1">${esc(label)}</div></div><div class="val">${editing && get() > 0 ? '<span class="arr">‹</span>' : ''}${swatch && swatch(get()) ? `<span class="dot" style="--c:${swatch(get())}"></span>` : ''}<span>${esc(o[get()])}</span>${editing && get() < o.length - 1 ? '<span class="arr">›</span>' : ''}</div>`; },
+    step: dir => set(clamp(get() + dir, 0, opts().length - 1)) }),
+  toggle: ({ label, on, toggle }) => ({ sel: true, cls: 'row-toggle', select: toggle,
+    html: `<div class="main"><div class="t1">${esc(label)}</div></div><span class="check${on ? ' on' : ''}">${on ? icon('check', 13, 2.2) : ''}</span>` }),
+  action: ({ label, detail, run, disabled, danger }) => ({ sel: true, cls: `row-action${disabled ? ' disabled' : ''}${danger ? ' danger' : ''}`, select: run,
+    html: `<div class="main"><div class="t1">${esc(label)}</div></div>${detail ? `<span class="detail">${esc(detail)}</span>` : ''}` }),
+  field: (label, valueHtml, cls = '') => ({ sel: true, cls: `row-field ${cls}`, html: `<span class="flabel">${esc(label)}</span><div class="fval">${valueHtml}</div>` }),
+  hero: tr => ({ kind: 'hero', html: `${art(tr, 'art-hero')}<div class="main"><div class="hero-title">${esc(tr.title)}</div><div class="hero-sub">${esc(tr.artist)}</div><div>${stars(tr.rating)}</div></div>` }),
+  cue: (tr, c) => ({ sel: true, cls: 'row-cue', select: () => push('cue', { track: tr.id, cue: c }),
+    html: `${chip(c)}<div class="main"><div class="t1">${esc(c.kind === 'hot' ? `Hot cue ${LETTERS[c.slot]} · ${c.name}` : `Memory · ${c.name}`)}</div></div><span class="ctime">${fmtTenth(c.t)}</span>` }),
+};
+const RATING_LABELS = ['No rating', '★', '★★', '★★★', '★★★★', '★★★★★'];
+const CUE_COLOR_NAMES = ['Green', 'Aqua', 'Blue', 'Purple', 'Pink', 'Orange', 'Yellow', 'Red'];
+const edited = tr => { tr.edited = true; };
+
+/* ----- click-wheel text entry: wheel picks a character, Centre types it ----- */
+const CHARS = ['Done', '⌫', 'Space', ...'abcdefghijklmnopqrstuvwxyz', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', ...'0123456789', ...".,-!?'&()/:#"];
+function renderText(v) {
+  if (v.draft == null) { v.draft = v.initial || ''; v.ci = 3; }
+  bodyEl.innerHTML = `<div class="txt"><div class="txt-box" id="txtBox"></div><div class="txt-strip" id="txtStrip"></div>
+    <div class="txt-hint"><span>Centre types · ◀ delete · ▶ space · Menu cancels</span><span id="txtCount"></span></div></div>`;
+  drawText(v);
+}
+function drawText(v) {
+  $('#txtBox').innerHTML = `${esc(v.draft)}<span class="caret"></span>${v.draft ? '' : '<span class="ph">Turn the wheel to pick a letter</span>'}`;
+  const n = CHARS.length, cells = [];
+  for (let d = -3; d <= 3; d++) { const ch = CHARS[(v.ci + d + n) % n]; cells.push(`<span class="ch${d === 0 ? ' on' : ''}${ch.length > 1 ? ' word' : ''}">${esc(ch)}</span>`); }
+  $('#txtStrip').innerHTML = cells.join('');
+  $('#txtCount').textContent = `${v.draft.length}/${v.max}`;
+}
+function typeChar(v, ch) {
+  if (ch === 'Done') { v.save(v.draft.trim()); state.stack.pop(); render('back'); return toast('Saved'); }
+  if (ch === '⌫') v.draft = v.draft.slice(0, -1);
+  else if (v.draft.length >= v.max) return toast(`${v.max} characters at most`);
+  else v.draft += ch === 'Space' ? ' ' : ch;
+  drawText(v);
+}
+function textPress(v, zone, long) {
+  if (zone === 'prev' || zone === 'next') { if (!long) typeChar(v, zone === 'prev' ? '⌫' : 'Space'); return true; }
+  if (zone === 'menu' && !long) { state.stack.pop(); render('back'); toast(v.draft === (v.initial || '') ? 'No changes' : 'Not saved'); return true; }
+  return false;
+}
+const showResults = () => { const n = filtered().length; return Row.action({ label: n ? `Show ${n} track${n === 1 ? '' : 's'}` : 'No tracks match', disabled: !n, run: () => n ? push('tracklist', { src: 'filter' }) : toast('Loosen a filter to see tracks') }); };
+const totalMin = list => Math.round(list.reduce((a, t) => a + t.dur, 0) / 60);
+
+/* ================= views ================= */
+const VIEWS = {
+  home: { title: () => 'Y1 Deck', items: () => [
+    Row.nav({ icon: 'now', label: 'Now Playing', sub: `${state.track.title} · ${state.track.artist}`, go: () => push('nowplaying') }),
+    Row.nav({ icon: 'list', label: 'Playlists', go: () => push('playlists', { parent: 0 }) }),
+    Row.nav({ icon: 'note', label: 'All Tracks', detail: TRACKS.length, go: () => push('tracklist', { src: 'all' }) }),
+    Row.nav({ icon: 'tag', label: 'My Tags', detail: state.filter.tags.size ? `${state.filter.tags.size} on` : '', go: () => push('tags') }),
+    Row.nav({ icon: 'filter', label: 'Filter', detail: activeFilters() ? `${activeFilters()} on` : '', go: () => push('filter') }),
+    Row.nav({ icon: 'gear', label: 'Settings', go: () => push('settings') }),
+  ] },
+  playlists: { title: v => v.parent ? PLAYLISTS.find(p => p.id === v.parent).name : 'Playlists', items: v => {
+    const nodes = PLAYLISTS.filter(p => p.parent === v.parent).sort((a, b) => (b.folder ? 1 : 0) - (a.folder ? 1 : 0));
+    return nodes.map(p => p.folder
+      ? Row.nav({ icon: 'folder', label: p.name, detail: PLAYLISTS.filter(c => c.parent === p.id).length, go: () => push('playlists', { parent: p.id }) })
+      : Row.nav({ label: p.name, detail: p.tracks.length, go: () => push('tracklist', { src: 'pl', id: p.id }) }));
+  } },
+  tracklist: { title: v => listOf(v).title, items: v => {
+    const { title, tracks, order } = listOf(v);
+    if (!tracks.length) return [Row.empty('This playlist is empty. Add tracks in rekordbox and export again.')];
+    return [Row.colhead(`${tracks.length} tracks · ${totalMin(tracks)} min · ${order}`, 'BPM · Key'), ...tracks.map(t => Row.track(t, tracks, title))];
+  } },
+  tags: { title: () => 'My Tags', items: () => {
+    const f = state.filter;
+    const rows = [showResults(), Row.value({ label: 'Match', opts: () => ['All ticked tags', 'Any ticked tag'], get: () => f.match, set: i => { f.match = i; } })];
+    for (const cat of TAG_CATS) {
+      rows.push(Row.sec(cat.name));
+      for (const t of TAGS.filter(x => x.cat === cat.name)) rows.push(Row.toggle({ label: t.name, on: f.tags.has(t.id), toggle: () => { f.tags.has(t.id) ? f.tags.delete(t.id) : f.tags.add(t.id); refresh(); } }));
+    }
+    if (f.tags.size) rows.push(Row.action({ label: 'Clear ticked tags', run: () => { f.tags.clear(); refresh(); toast('Tags cleared'); } }));
+    return rows;
+  } },
+  filter: { title: () => 'Filter', items: () => {
+    const f = state.filter, cur = state.track, labels = opts => () => opts.map(o => o.label(cur));
+    const rows = [showResults(),
+      Row.value({ label: 'BPM', opts: labels(BPM_OPTS), get: () => f.bpm, set: i => { f.bpm = i; } }),
+      Row.value({ label: 'Key', opts: labels(KEY_OPTS), get: () => f.key, set: i => { f.key = i; } }),
+      Row.value({ label: 'Rating', opts: () => RATING_OPTS, get: () => f.rating, set: i => { f.rating = i; } }),
+      Row.value({ label: 'Colour', opts: () => COLOR_OPTS, get: () => f.color, set: i => { f.color = i; } }),
+      Row.nav({ label: 'My Tags', detail: f.tags.size ? `${f.tags.size} ticked` : 'None', go: () => push('tags') })];
+    if (activeFilters()) rows.push(Row.action({ label: 'Clear all filters', run: () => { Object.assign(f, { bpm: 0, key: 0, rating: 0, color: 0, match: 0 }); f.tags.clear(); refresh(); toast('Filters cleared'); } }));
+    return rows;
+  } },
+  settings: { title: () => 'Settings', items: () => {
+    const s = state.settings;
+    return [
+      Row.sec('Display'),
+      Row.value({ label: 'Key notation', opts: () => ['Camelot (8A)', 'Classic (Am)'], get: () => s.key, set: i => { s.key = i; } }),
+      Row.value({ label: 'Waveform', opts: () => ['RGB', '3-Band', 'Blue'], get: () => s.wave, set: i => { s.wave = i; } }),
+      Row.value({ label: 'Time', opts: () => ['Remaining', 'Elapsed'], get: () => s.time, set: i => { s.time = i; } }),
+      Row.sec('Library'),
+      Row.field('Export', `rekordbox 7 · ${TRACKS.length} tracks · ${PLAYLISTS.filter(p => !p.folder).length} playlists`),
+      Row.field('Indexed', '2 Dec 2026, 10:42'),
+      Row.nav({ label: 'Re-read export', go: () => push('indexing') }),
+    ];
+  } },
+  info: { title: () => 'Track Info', items: v => {
+    const tr = byId(v.track), names = tagNames(tr);
+    return [
+      Row.hero(tr),
+      Row.sec('Your tags'),
+      Row.value({ label: 'Rating', opts: () => RATING_LABELS, get: () => tr.rating, set: i => { tr.rating = i; edited(tr); } }),
+      Row.value({ label: 'Colour', opts: () => ['None', ...COLORS.slice(1).map(c => c[0])], get: () => tr.color, set: i => { tr.color = i; edited(tr); }, swatch: i => i ? COLORS[i][1] : null }),
+      Row.nav({ label: 'My Tags', sub: names.length ? names.join(' · ') : 'None', go: () => push('trackTags', { track: tr.id }) }),
+      Row.nav({ label: 'Comment', sub: tr.comment || 'None', go: () => push('text', { title: 'Comment', initial: tr.comment, max: 120, save: t => { tr.comment = t; edited(tr); } }) }),
+      Row.sec(`Cues · ${tr.cues.length}`), ...tr.cues.map(c => Row.cue(tr, c)),
+      Row.sec('From the analysis'),
+      Row.field('Album', esc(tr.album)), Row.field('Genre', esc(tr.genre)), Row.field('Label', esc(tr.label)),
+      Row.field('BPM', tr.bpm.toFixed(2)), Row.field('Key', keyText(tr.key, true)), Row.field('Length', fmt(tr.dur)),
+      Row.field('Format', esc(tr.format)), Row.field('Added', dateFmt(tr.added)),
+    ];
+  } },
+  trackTags: { title: () => 'My Tags', items: v => {
+    const tr = byId(v.track), rows = [];
+    for (const cat of [...TAG_CATS].reverse()) {
+      rows.push(Row.sec(cat.name));
+      for (const t of TAGS.filter(x => x.cat === cat.name)) rows.push(Row.toggle({ label: t.name, on: tr.tags.includes(t.id), toggle: () => {
+        const i = tr.tags.indexOf(t.id); i < 0 ? tr.tags.push(t.id) : tr.tags.splice(i, 1); edited(tr); refresh();
+      } }));
+    }
+    return rows;
+  } },
+  cue: { title: v => v.cue.kind === 'hot' ? `Hot cue ${LETTERS[v.cue.slot]}` : 'Memory cue', items: v => {
+    const tr = byId(v.track), c = v.cue;
+    const rows = [
+      Row.action({ label: `Jump to ${fmtTenth(c.t)}`, run: () => jumpToCue(tr, c) }),
+      Row.nav({ label: 'Name', sub: c.name || 'No name', go: () => push('text', { title: 'Cue name', initial: c.name, max: 24, save: t => { c.name = t; edited(tr); } }) }),
+    ];
+    if (c.kind === 'hot') rows.push(Row.value({ label: 'Colour', opts: () => CUE_COLOR_NAMES, get: () => Math.max(0, CUE_COLORS.indexOf(c.color)), set: i => { c.color = CUE_COLORS[i]; edited(tr); }, swatch: i => CUE_COLORS[i] }));
+    rows.push(v.confirm
+      ? Row.action({ label: 'Press Centre again to delete', danger: true, run: () => { tr.cues.splice(tr.cues.indexOf(c), 1); edited(tr); state.stack.pop(); render('back'); toast('Cue deleted'); } })
+      : Row.action({ label: 'Delete cue', danger: true, run: () => { v.confirm = true; refresh(); } }));
+    return rows;
+  } },
+  text: { title: v => v.title, render: renderText, wheel: (v, dir) => { v.ci = (v.ci + dir * accel() + CHARS.length * 3) % CHARS.length; drawText(v); }, centre: v => typeChar(v, CHARS[v.ci]), press: textPress },
+  nowplaying: { title: () => 'Now Playing', render: renderNP, wheel: scrub, centre: () => push('info', { track: state.track.id }) },
+  indexing: { title: () => 'Re-reading export', render: renderIndexing, centre: () => {} },
+  noexport: { title: () => 'Y1 Deck', render: renderNoExport, centre: () => {} },
+};
+function listOf(v) {
+  if (v.src === 'pl') { const p = PLAYLISTS.find(x => x.id === v.id); return { title: p.name, tracks: plTracks(p), order: 'playlist order' }; }
+  if (v.src === 'filter') return { title: 'Filtered', tracks: filtered(), order: 'by title' };
+  return { title: 'All Tracks', tracks: [...TRACKS].sort((a, b) => a.title.localeCompare(b.title)), order: 'by title' };
+}
+const NOTES = {
+  home: ['Ordered by how often you reach for each one in a set: Now Playing first, then Playlists.', 'The Now Playing row shows the loaded track, so you can see what is playing without leaving the menu.', 'My Tags and Filter show how many filters are on.', 'Menu here takes you back to the player, so Menu flips between Now Playing and Home. Hold Menu on any screen to come back here.'],
+  playlists: ['Mirrors your rekordbox playlist tree: folders first, then playlists in rekordbox order.', 'Track counts come straight from the export, so empty playlists are obvious before you open them.'],
+  tracklist: ['Each row shows artwork, title, artist with the track colour dot, BPM and key.', 'Keys that mix with the loaded track turn green, as on a CDJ-3000. Everything else stays grey.', 'Rows are 60 px tall with 20 px titles, so about five fit on the 2.4-inch screen and stay readable at arm\'s length.', 'The loaded track carries a small play or pause mark.', 'Centre loads the track and opens Now Playing. The list becomes the queue that holding Next and Prev moves through.'],
+  tags: ['Your My Tags, grouped by your rekordbox categories.', 'Centre ticks a tag, and the count at the top updates straight away.', 'My Tags and Filter share one filter, so tags, BPM and key combine.'],
+  filter: ['Every value row works the same way: Centre to edit, turn the wheel to change it, Centre or Menu to finish.', 'BPM and Key can follow the loaded track. "Mixes with 8A" means 8A, 7A, 9A and 8B.', 'The result button stays at the top, one press away, and says when nothing matches.'],
+  nowplaying: ['Artwork from the export sits next to the title, as on a CDJ-3000. Track colour is the dot before the artist.', 'Detail waveform: 4 bars around the playhead by default, with a rekordbox-style beat grid (white beat lines, red bar lines). Hot cues are lettered flags; memory cues are red markers.', 'Zoom: hold Centre and press Prev/Next, or hold Centre and turn the wheel. Five steps from 2 to 32 bars; the level shows in the corner. Beat lines hide past 8 bars so the grid stays readable.', 'Overview laid out like a CDJ: memory cues as red triangles above, lettered hot cues below, a tick every minute, played part grey, white playhead triangle.', 'Turn the wheel to scrub by beats; spin fast to move by bars.', 'The info row shows your My Tags in place of a next-cue countdown, most useful category first: Situation, then Components, then Genre. The top bar shows the time.', 'A plain Centre press opens Track Info. It acts when you let go, so it never fires during a zoom.'],
+  info: ['What you can change sits at the top: rating, colour, My Tags and comment. Rating and colour edit in place (Centre, turn, Centre); My Tags and comment open their own screens.', 'Cues come next. Centre on a cue opens Jump, Name, Colour and Delete. Delete asks for a second press.', 'Analysis data (album, BPM, key, length, format) is listed last and is read-only.', 'Whether edits made here reach rekordbox through Update Collection is what the sync test in the other session is checking. Cues are the safe part.'],
+  trackTags: ['Ticks the My Tags for this one track, Situation first. Changes save as you tick.'],
+  cue: ['Jump is selected first, so Centre twice still jumps straight to the cue.', 'Delete needs a second Centre press; Menu backs out.'],
+  text: ['Typing on a click wheel: turn to pick a character, Centre types it. Prev deletes, Next adds a space.', 'Pick Done to save. Menu leaves without saving and says so.'],
+  settings: ['Key notation, waveform style and time display change the whole app at once. Change one, then hold Menu and open Now Playing to compare.', 'Re-read export shows the indexing screen.'],
+  indexing: ['Appears once after each new export. The app reads export.pdb, exportExt.pdb and the analysis files into its own small index, then opens instantly from then on.', 'Music keeps playing while it reads. Menu cancels and keeps the previous index.'],
+  noexport: ['Shown when the player has no rekordbox export. It says what to do next, so you never land on an empty list.'],
+};
+const JUMPS = [
+  ['Home', [['home']]], ['Playlists', [['home'], ['playlists', { parent: 0 }]]], ['Track list', [['home'], ['playlists', { parent: 0 }], ['tracklist', { src: 'pl', id: 2 }]]],
+  ['My Tags', [['home'], ['tags']]], ['Filter', [['home'], ['filter']]], ['Now Playing', [['home'], ['nowplaying']]],
+  ['Track Info', [['home'], ['nowplaying'], ['info', { track: 6 }]]], ['Settings', [['home'], ['settings']]],
+  ['Indexing', [['home'], ['settings'], ['indexing']]], ['No export', [['home'], ['noexport']]],
+];
+
+/* ================= rendering ================= */
+const bodyEl = $('#body'), stTitle = $('#stTitle'), stIc = $('#stIc');
+let np = null;
+const top = () => state.stack[state.stack.length - 1];
+
+const clockText = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+let lastClock = '';
+function renderStatus() {
+  const v = top();
+  stTitle.textContent = VIEWS[v.type].title(v);
+  lastClock = clockText();
+  stIc.innerHTML = `<span class="st-clock">${lastClock}</span>${state.playing ? PLAY_SMALL : PAUSE_SMALL}${BATTERY}<span>82%</span>`;
+}
+function render(dir) {
+  const v = top(), def = VIEWS[v.type];
+  np = null;
+  renderStatus();
+  if (def.render) def.render(v); else renderList(v);
+  if (dir) { bodyEl.classList.remove('in-push', 'in-back'); void bodyEl.offsetWidth; bodyEl.classList.add(dir === 'push' ? 'in-push' : 'in-back'); }
+  updateNotes(v);
+}
+function renderList(v) {
+  v.items = VIEWS[v.type].items(v);
+  const sel = v.items.map((it, i) => it.sel ? i : -1).filter(i => i >= 0);
+  if (!sel.includes(v.sel)) v.sel = sel.length ? (sel.find(i => i >= (v.sel ?? 0)) ?? sel[sel.length - 1]) : -1;
+  bodyEl.innerHTML = `<div class="list" id="list">${v.items.map((it, i) => rowHtml(v, it, i)).join('')}</div><div class="thumb" id="thumb"></div>`;
+  const list = $('#list');
+  list.style.scrollBehavior = 'auto'; list.scrollTop = v.scroll || 0; list.offsetHeight; list.style.scrollBehavior = '';
+  updateSel(v);
+}
+function rowHtml(v, it, i) {
+  const kind = it.kind || 'row', editing = v.editing === i;
+  return `<div class="${kind} ${it.cls || ''}${i === v.sel ? ' sel' : ''}${editing ? ' editing' : ''}" data-i="${i}">${it.render ? it.render(editing) : it.html}</div>`;
+}
+const refresh = () => { const v = top(); if (v.items) { v.scroll = $('#list')?.scrollTop ?? v.scroll; renderList(v); renderStatus(); } };
+function updateSel(v) {
+  const list = $('#list'); if (!list) return;
+  list.querySelectorAll('.sel').forEach(e => e.classList.remove('sel'));
+  const row = list.querySelector(`[data-i="${v.sel}"]`);
+  let target = list.scrollTop;
+  if (row) {
+    row.classList.add('sel');
+    const pad = 30, rt = row.offsetTop, rb = rt + row.offsetHeight;
+    if (v.sel === v.items.findIndex(it => it.sel)) target = 0;
+    else if (rt - pad < target) target = rt - pad;
+    else if (rb + pad > target + list.clientHeight) target = rb + pad - list.clientHeight;
+  }
+  target = clamp(target, 0, Math.max(0, list.scrollHeight - list.clientHeight));
+  if (target !== list.scrollTop) list.scrollTop = target;
+  v.scroll = target;
+  const thumb = $('#thumb'), ch = list.clientHeight, sh = list.scrollHeight;
+  thumb.hidden = sh <= ch + 1;
+  if (!thumb.hidden) { const th = Math.max(24, ch * ch / sh); thumb.style.height = th + 'px'; thumb.style.top = (target / (sh - ch)) * (ch - th) + 'px'; }
+}
+function moveSel(v, steps) {
+  const sel = v.items.map((it, i) => it.sel ? i : -1).filter(i => i >= 0);
+  const at = sel.indexOf(v.sel), next = sel[clamp(at + steps, 0, sel.length - 1)];
+  if (next !== undefined && next !== v.sel) { v.sel = next; updateSel(v); }
+}
+
+/* ----- now playing ----- */
+function renderNP() {
+  const tr = state.track;
+  bodyEl.innerHTML = `<div class="np">
+    <div class="np-head">${art(tr, 'art-np')}<div class="main"><div class="np-title">${esc(tr.title)}</div><div class="np-sub">${inlineDot(tr.color)}${esc(tr.artist)}</div></div></div>
+    <div class="np-detail"><canvas id="cvD"></canvas><div class="ph"></div></div>
+    <div class="np-info">
+      <div class="blk blk-time"><span class="lbl" id="npTL"></span><span class="big" id="npT"></span></div>
+      <div class="blk blk-tags"><span class="lbl">My Tag</span><span class="np-tags">${esc(tagNames(tr).join(' · ')) || '<span class="dimv">None</span>'}</span></div>
+      <div class="blk"><span class="lbl">BPM</span><span class="mv">${tr.bpm.toFixed(1)}</span></div>
+      <div class="blk"><span class="lbl">Key</span><span class="mv">${esc(keyLabel(tr.key))}</span></div>
+    </div>
+    <div class="np-over"><canvas id="cvO"></canvas></div>
+  </div>`;
+  np = { tr, d: prepCanvas($('#cvD'), 480, 160), o: prepCanvas($('#cvO'), 460, OV.mem + OV.wave + OV.tick + FLAG), t: $('#npT'), tl: $('#npTL'), last: {} };
+  drawNP();
+}
+function setText(el, key, html) { if (np.last[key] !== html) { np.last[key] = html; el.innerHTML = html; } }
+function drawNP() {
+  if (np.tr !== state.track) return renderNP();
+  const tr = state.track, pos = state.pos;
+  drawDetail(np.d, tr, pos);
+  drawOverview(np.o, tr, pos);
+  const remain = state.settings.time === 0;
+  setText(np.tl, 'tl', remain ? 'Remain' : 'Elapsed');
+  setText(np.t, 't', remain ? '-' + fmtTenth(tr.dur - pos) : fmtTenth(pos));
+}
+
+/* ----- message screens ----- */
+function renderIndexing(v) {
+  v.start = performance.now();
+  bodyEl.innerHTML = `<div class="msg"><span class="ic-big">${icon('usb', 30, 1.4)}</span><h2>Reading your rekordbox export</h2>
+    <p>Playlists, My Tags, cues and waveforms. This happens once after each new export.</p>
+    <div class="progress"><span id="prog"></span></div><div class="count" id="progN"></div></div>`;
+}
+function tickIndexing(v, now) {
+  const p = clamp((now - v.start) / 3200, 0, 1), total = 2410;
+  $('#prog').style.width = p * 100 + '%';
+  $('#progN').textContent = p < 1 ? `${Math.round(p * total).toLocaleString('en-GB')} of ${total.toLocaleString('en-GB')} tracks` : 'Done. Library is up to date.';
+  if (p >= 1 && !v.done) { v.done = true; setTimeout(() => { if (top() === v) back(); }, 900); }
+}
+function renderNoExport() {
+  bodyEl.innerHTML = `<div class="msg"><span class="ic-big">${icon('usb', 30, 1.4)}</span><h2>No rekordbox export on this player</h2>
+    <ol><li>Connect the Y1 to your computer.</li><li>In rekordbox, export a playlist to the Y1.</li><li>Eject it, and your library appears here.</li></ol></div>`;
+}
+
+/* ================= actions ================= */
+const toastEl = $('#toast'); let toastTimer;
+function toast(html) { toastEl.innerHTML = html; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1300); }
+function push(type, params = {}) { const v = top(); if (v && $('#list')) v.scroll = $('#list').scrollTop; state.stack.push({ type, ...params }); render('push'); }
+function back() {
+  const v = top();
+  if (v.editing != null) { v.editing = null; return refresh(); }
+  if (state.stack.length > 1) { state.stack.pop(); return render('back'); }
+  push('nowplaying'); // Menu on Home returns to the player, so Menu toggles player ⇄ Home
+}
+function goHome() { if (state.stack.length > 1) { state.stack.length = 1; render('back'); } }
+function load(tr, pos = 0) { state.track = tr; state.pos = pos; }
+function playFrom(list, tr, title) {
+  state.queue = list; state.qi = list.indexOf(tr); load(tr); state.playing = true;
+  push('nowplaying');
+  toast(`Playing from ${esc(title)}`);
+}
+function setPos(t) { state.pos = clamp(t, 0, state.track.dur - .05); }
+function cueJump(dir) {
+  const tr = state.track, pts = tr.cues.filter((c, i, a) => !a.some((o, j) => j < i && Math.abs(o.t - c.t) < .05));
+  const target = dir > 0 ? pts.find(c => c.t > state.pos + .05) : [...pts].reverse().find(c => c.t < state.pos - .6);
+  if (target) { setPos(target.t); toast(`${chip(target)}${esc(target.kind === 'hot' ? target.name : 'Memory cue')} · ${fmt(target.t)}`); }
+  else if (dir < 0) { setPos(0); toast('Track start'); }
+  else toast('No more cues in this track');
+  afterTransport();
+}
+function trackSkip(dir, auto = false) {
+  const qi = state.qi + dir;
+  if (qi < 0 || qi >= state.queue.length) { if (!auto) toast(dir > 0 ? 'End of the list' : 'Start of the list'); return false; }
+  state.qi = qi; load(state.queue[qi]);
+  toast(`${dir > 0 ? 'Next' : 'Previous'}: ${esc(state.track.title)}`);
+  afterTransport();
+  return true;
+}
+function playPause() { state.playing = !state.playing; toast(state.playing ? 'Playing' : 'Paused'); afterTransport(); }
+function afterTransport() { renderStatus(); if (!np && top().items) refresh(); }
+function jumpToCue(tr, c) {
+  load(tr, c.t); state.playing = true;
+  while (state.stack.length > 1 && ['info', 'cue', 'trackTags', 'text'].includes(top().type)) state.stack.pop();
+  if (top().type !== 'nowplaying') state.stack.push({ type: 'nowplaying' });
+  render('back');
+  toast(`${chip(c)}${esc(c.name)} · ${fmt(c.t)}`);
+}
+let lastTick = 0, streak = 0;
+function accel() { const now = performance.now(); streak = now - lastTick < 90 ? Math.min(streak + 1, 40) : 0; lastTick = now; return streak > 14 ? 3 : streak > 6 ? 2 : 1; }
+function scrub(v, dir) {
+  const tr = state.track, beats = accel() > 1 ? 4 : 1;
+  const b = Math.round((state.pos - tr.t0) / tr.beat) + dir * beats;
+  setPos(tr.t0 + b * tr.beat);
+  toast(`Bar ${barsBeats((state.pos - tr.t0) / tr.beat + 4)}`);
+}
+
+/* ================= input: one dispatcher for wheel, keys and pointer ================= */
+// Centre acts on release, so holding it can start a chord: Centre + Prev/Next or Centre + wheel zooms the waveform
+let centreHeld = null;
+function centreDown() { if (centreHeld) return; centreHeld = { chord: false }; flash('centre'); }
+function centreUp(cancel = false) { const h = centreHeld; centreHeld = null; if (h && !h.chord && !cancel) centre(); }
+function chordZoom(dirIn) {
+  if (!centreHeld || top().type !== 'nowplaying') return false;
+  centreHeld.chord = true;
+  state.zoom = clamp(state.zoom - dirIn, 0, ZOOM_BARS.length - 1);
+  toast(`Zoom: ${ZOOM_BARS[state.zoom]} bars`);
+  return true;
+}
+function wheel(dir) {
+  if (chordZoom(dir)) return;
+  const v = top(), def = VIEWS[v.type];
+  if (def.wheel) return def.wheel(v, dir);
+  if (!v.items) return;
+  if (v.editing != null) { v.items[v.editing].step(dir); return refresh(); }
+  moveSel(v, dir * accel());
+}
+function centre() {
+  const v = top(), def = VIEWS[v.type];
+  if (def.centre) return def.centre(v);
+  if (!v.items) return;
+  if (v.editing != null) { v.editing = null; return refresh(); }
+  const it = v.items[v.sel]; if (!it) return;
+  if (it.editable) { v.editing = v.sel; return refresh(); }
+  it.select?.(v, it);
+}
+function press(zone, long) {
+  flash(zone);
+  const pv = top(), pd = VIEWS[pv.type];
+  if (pd.press && pd.press(pv, zone, long)) return;
+  if (zone === 'menu') return long ? goHome() : back();
+  if (zone === 'play') return playPause();
+  const dir = zone === 'next' ? 1 : -1;
+  if (chordZoom(dir)) return;
+  return long ? trackSkip(dir) : cueJump(dir);
+}
+function flash(zone) {
+  const el = zone === 'centre' ? $('#centre') : document.querySelector(`.wl[data-z="${zone}"]`);
+  if (!el) return; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 160);
+}
+
+// keys: short press vs hold, like the hardware buttons
+const HOLD_KEYS = { ArrowLeft: 'prev', ArrowRight: 'next', Escape: 'menu', Backspace: 'menu' };
+const held = {};
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest && e.target.closest('.jump') && (e.key === 'Enter' || e.key === ' ')) return;
+  const zone = HOLD_KEYS[e.key];
+  if (zone) {
+    e.preventDefault(); if (e.repeat || held[e.key]) return;
+    if (zone !== 'menu' && centreHeld) { press(zone, false); return; }
+    held[e.key] = { long: false, timer: setTimeout(() => { held[e.key].long = true; press(zone, true); }, LONG_MS) };
+    return;
+  }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); wheel(e.key === 'ArrowDown' ? 1 : -1); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) centreDown(); }
+  else if (e.key === ' ') { e.preventDefault(); if (!e.repeat) press('play', false); }
+});
+document.addEventListener('keyup', e => {
+  if (e.key === 'Enter') return centreUp();
+  const h = held[e.key]; if (!h) return;
+  clearTimeout(h.timer); delete held[e.key];
+  if (!h.long) press(HOLD_KEYS[e.key], false);
+});
+
+// mouse wheel over the player
+let wheelAcc = 0;
+$('#device').addEventListener('wheel', e => {
+  e.preventDefault(); wheelAcc += e.deltaY;
+  while (Math.abs(wheelAcc) >= 40) { wheel(Math.sign(wheelAcc)); wheelAcc -= Math.sign(wheelAcc) * 40; }
+}, { passive: false });
+
+// click wheel: drag round it to turn, tap a label to press, hold to long-press
+const wheelEl = $('#wheel');
+let drag = null;
+const angleOf = (e, d) => Math.atan2(e.clientY - d.cy, e.clientX - d.cx);
+const zoneOf = a => { const d = x => Math.abs(Math.atan2(Math.sin(a - x), Math.cos(a - x))); return d(-Math.PI / 2) < Math.PI / 4 ? 'menu' : d(0) < Math.PI / 4 ? 'next' : d(Math.PI / 2) < Math.PI / 4 ? 'play' : 'prev'; };
+wheelEl.addEventListener('pointerdown', e => {
+  if (e.target.closest('.centre')) return;
+  wheelEl.setPointerCapture(e.pointerId);
+  const r = wheelEl.getBoundingClientRect();
+  drag = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, moved: false, long: false, acc: 0, total: 0 };
+  drag.last = angleOf(e, drag); drag.zone = zoneOf(drag.last);
+  drag.timer = setTimeout(() => { if (drag && !drag.moved) { drag.long = true; press(drag.zone, true); } }, LONG_MS);
+});
+wheelEl.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const a = angleOf(e, drag), d = Math.atan2(Math.sin(a - drag.last), Math.cos(a - drag.last));
+  drag.last = a; drag.acc += d; drag.total += Math.abs(d);
+  if (drag.total > .2 && !drag.moved) { drag.moved = true; clearTimeout(drag.timer); }
+  if (!drag.moved) return;
+  while (drag.acc >= STEP_RAD) { wheel(1); drag.acc -= STEP_RAD; }
+  while (drag.acc <= -STEP_RAD) { wheel(-1); drag.acc += STEP_RAD; }
+});
+const endDrag = () => { if (!drag) return; clearTimeout(drag.timer); if (!drag.moved && !drag.long) press(drag.zone, false); drag = null; };
+wheelEl.addEventListener('pointerup', endDrag);
+wheelEl.addEventListener('pointercancel', () => { if (drag) clearTimeout(drag.timer); drag = null; });
+const centreBtn = $('#centre');
+centreBtn.addEventListener('pointerdown', e => { centreBtn.setPointerCapture(e.pointerId); centreDown(); });
+centreBtn.addEventListener('pointerup', () => { centreUp(); $('#device').focus({ preventScroll: true }); });
+centreBtn.addEventListener('pointercancel', () => centreUp(true));
+window.addEventListener('blur', () => centreUp(true));
+$('#device').addEventListener('pointerdown', () => $('#device').focus({ preventScroll: true }));
+
+/* ================= notes panel ================= */
+const jumpEl = $('#jump');
+jumpEl.innerHTML = JUMPS.map(([label], i) => `<button type="button" id="jump-${i}" data-j="${i}">${esc(label)}</button>`).join('');
+jumpEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.stack = JUMPS[b.dataset.j][1].map(([type, p]) => ({ type, ...(p || {}) }));
+  render('push');
+  $('#device').focus({ preventScroll: true });
+});
+function updateNotes(v) {
+  const label = { trackTags: 'Track Info', cue: 'Track Info', text: 'Track Info', home: 'Home', playlists: 'Playlists', tracklist: 'Track list', tags: 'My Tags', filter: 'Filter', nowplaying: 'Now Playing', info: 'Track Info', settings: 'Settings', indexing: 'Indexing', noexport: 'No export' }[v.type];
+  $('#notesTitle').textContent = `On this screen: ${label}`;
+  $('#notesList').innerHTML = NOTES[v.type].map(n => `<li>${esc(n)}</li>`).join('');
+  jumpEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-current', String(JUMPS[b.dataset.j][0] === label)));
+}
+
+/* ================= scale the player to fit ================= */
+const box = $('#deviceBox');
+function fit() {
+  const availW = Math.min(box.parentElement.parentElement.clientWidth, window.innerWidth - 32);
+  const availH = window.innerHeight - 40;
+  const s = clamp(Math.min(availW / 540, availH / 870, 1), .4, 1);
+  box.style.setProperty('--s', s);
+  $('#device').style.setProperty('--s', s);
+}
+new ResizeObserver(fit).observe(document.body);
+fit();
+
+/* ================= main loop ================= */
+let lastFrame = performance.now();
+function frame(now) {
+  const dt = Math.min(.1, (now - lastFrame) / 1000); lastFrame = now;
+  if (state.playing) {
+    state.pos += dt;
+    if (state.pos >= state.track.dur - .05 && !trackSkip(1, true)) { state.playing = false; state.pos = state.track.dur - .05; renderStatus(); }
+  }
+  const v = top();
+  if (clockText() !== lastClock) renderStatus();
+  if (np) drawNP();
+  else if (v.type === 'indexing') tickIndexing(v, now);
+  requestAnimationFrame(frame);
+}
+state.stack = [{ type: 'home' }, { type: 'nowplaying' }];
+render();
+if (document.fonts) document.fonts.ready.then(() => { if (np) renderNP(); });
+requestAnimationFrame(frame);
+})();
+</script>

@@ -1,0 +1,128 @@
+package app.y1deck;
+
+import android.content.Context;
+import android.util.AtomicFile;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+import app.y1deck.export.Cue;
+import app.y1deck.export.Library;
+import app.y1deck.export.Tag;
+import app.y1deck.export.Track;
+
+/**
+ * Edits made on the player: rating, colour, comment, My Tags and cues. They live in
+ * the app's private storage, keyed by file path so they survive a new export, and
+ * are laid over the export when it loads. The export itself is never modified.
+ */
+public final class Edits {
+    private static final Charset UTF8 = Charset.forName("UTF-8");
+    private static final int MAX_BYTES = 4 * 1024 * 1024;
+    private final AtomicFile file;
+    private JSONObject root = new JSONObject();
+
+    Edits(Context context) {
+        file = new AtomicFile(new File(context.getFilesDir(), "edits.json"));
+        try {
+            File base = file.getBaseFile();
+            if (base.isFile() && base.length() < MAX_BYTES) root = new JSONObject(new String(file.readFully(), UTF8));
+        } catch (IOException | JSONException e) {
+            root = new JSONObject(); // unreadable edits are dropped rather than blocking the app
+        }
+    }
+
+    public int count() { return root.length(); }
+
+    /** Applies stored rating, colour, comment and tags to the freshly read library. */
+    public void apply(Library lib) {
+        for (Iterator<String> it = root.keys(); it.hasNext(); ) {
+            String path = it.next();
+            Track t = lib.trackAt(path);
+            JSONObject e = root.optJSONObject(path);
+            if (t == null || e == null) continue;
+            if (e.has("rating")) t.rating = clamp(e.optInt("rating"), 0, 5);
+            if (e.has("color")) t.color = clamp(e.optInt("color"), 0, 8);
+            if (e.has("comment")) t.comment = e.optString("comment");
+            JSONArray tags = e.optJSONArray("tags");
+            if (tags != null) {
+                t.tags.clear();
+                for (int i = 0; i < tags.length(); i++) {
+                    Tag tag = lib.tag(tags.optInt(i));
+                    if (tag != null) t.tags.add(tag);
+                }
+            }
+        }
+    }
+
+    /** Records the track's current rating, colour, comment and tags. */
+    public void saveTrack(Track t) {
+        try {
+            JSONObject e = entry(t);
+            e.put("rating", t.rating).put("color", t.color).put("comment", t.comment);
+            JSONArray tags = new JSONArray();
+            for (Tag tag : t.tags) tags.put(tag.id);
+            e.put("tags", tags);
+            write();
+        } catch (JSONException ignored) {
+            // values are primitives and strings: cannot fail
+        }
+    }
+
+    /** Stored cues for a track, or null to use the analysis file's. */
+    public List<Cue> cues(Track t) {
+        JSONObject e = root.optJSONObject(t.filePath);
+        JSONArray a = e == null ? null : e.optJSONArray("cues");
+        if (a == null) return null;
+        List<Cue> out = new ArrayList<Cue>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject c = a.optJSONObject(i);
+            if (c != null) out.add(new Cue(c.optInt("slot"), c.optInt("time"), c.optInt("loop", -1), c.optString("name"), c.optInt("color")));
+        }
+        return out;
+    }
+
+    public void saveCues(Track t, List<Cue> cues) {
+        try {
+            JSONArray a = new JSONArray();
+            for (Cue c : cues) {
+                a.put(new JSONObject().put("slot", c.slot).put("time", c.timeMs).put("loop", c.loopMs).put("name", c.name).put("color", c.color));
+            }
+            entry(t).put("cues", a);
+            write();
+        } catch (JSONException ignored) {
+            // cannot fail for these values
+        }
+    }
+
+    private JSONObject entry(Track t) throws JSONException {
+        JSONObject e = root.optJSONObject(t.filePath);
+        if (e == null) {
+            e = new JSONObject();
+            root.put(t.filePath, e);
+        }
+        return e;
+    }
+
+    private void write() {
+        FileOutputStream out = null;
+        try {
+            out = file.startWrite();
+            out.write(root.toString().getBytes(UTF8));
+            file.finishWrite(out);
+        } catch (IOException e) {
+            if (out != null) file.failWrite(out);
+        }
+    }
+
+    private static int clamp(int v, int lo, int hi) { return Math.max(lo, Math.min(hi, v)); }
+}

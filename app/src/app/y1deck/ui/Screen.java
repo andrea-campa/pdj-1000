@@ -1,0 +1,39 @@
+package app.y1deck.ui;
+
+import android.graphics.Canvas;
+
+import app.y1deck.Button;
+import app.y1deck.Deck;
+
+/** One screen of the stack. The Deck draws the status bar; a screen draws the body below it. */
+public abstract class Screen {
+    protected final Deck deck;
+
+    protected Screen(Deck deck) { this.deck = deck; }
+
+    public abstract String title();
+
+    /** Called each time the screen comes to the top, including on the way back. */
+    public void onShow() {}
+
+    public abstract void draw(Canvas c, Ui ui, float top, float width, float height);
+
+    public void wheel(int dir) {}
+
+    /** A short Centre press (Centre acts on release so it can also start a chord). */
+    public void centre() {}
+
+    /** Return true to take a button over; false lets the Deck apply the global meaning. */
+    public boolean press(Button b, boolean longPress) { return false; }
+
+    /** True while the screen needs frames (scrolling, playing waveform). */
+    public boolean animating() { return false; }
+
+    /** Time between frames while animating; 0 follows the display. */
+    public long frameMs() { return 0; }
+
+    /** True when Centre + Prev/Next/wheel should zoom this screen. */
+    public boolean zoomable() { return false; }
+
+    public void zoom(int dirIn) {}
+}

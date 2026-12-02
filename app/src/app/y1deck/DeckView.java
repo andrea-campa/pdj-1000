@@ -1,0 +1,139 @@
+package app.y1deck;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Canvas;
+import android.os.BatteryManager;
+import android.os.SystemClock;
+import android.view.View;
+
+import java.util.Calendar;
+
+import app.y1deck.ui.Screen;
+import app.y1deck.ui.Ui;
+
+/**
+ * The one view of the app. Draws the status bar, the top screen and any message,
+ * and asks for frames only while something moves: a playing waveform, a scroll,
+ * a transition or a message.
+ */
+final class DeckView extends View {
+    private static final long TRANSITION_MS = 160;
+    private Deck deck;
+    private Ui ui;
+    private long transitionStart;
+    private int transitionDir;
+    private int battery = -1;
+    private long batteryRead;
+
+    DeckView(Context context) {
+        super(context);
+        setBackgroundColor(Ui.SCREEN);
+        setFocusable(true);
+        setFocusableInTouchMode(true);
+    }
+
+    private boolean blank;
+
+    void attach(Deck d) { deck = d; }
+
+    /** Blank: draw nothing and request no frames while the backlight is off. */
+    void setBlank(boolean on) {
+        blank = on;
+        invalidate();
+    }
+
+    void transition(int dir) {
+        transitionDir = dir;
+        transitionStart = SystemClock.uptimeMillis();
+        postInvalidateOnAnimation();
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        ui = new Ui(w);
+    }
+
+    @Override protected void onDraw(Canvas c) {
+        if (deck == null || ui == null) return;
+        if (blank) {
+            c.drawColor(0xFF000000);
+            return;
+        }
+        Screen s = deck.top();
+        if (s == null) return;
+        float w = getWidth(), h = getHeight(), bar = ui.px(Ui.STATUS);
+        long now = SystemClock.uptimeMillis();
+
+        float t = Math.min(1, (now - transitionStart) / (float) TRANSITION_MS);
+        boolean moving = t < 1;
+        c.save();
+        if (moving) {
+            float ease = 1 - (1 - t) * (1 - t);
+            c.translate(transitionDir * ui.px(28) * (1 - ease), 0);
+        }
+        s.draw(c, ui, bar, w, h - bar);
+        c.restore();
+
+        drawStatus(c, s, w, bar);
+        boolean toast = now < deck.toastUntil;
+        if (toast) drawToast(c, w, h);
+
+        if (moving || toast) postInvalidateOnAnimation();
+        else if (s.animating()) {
+            if (s.frameMs() > 0) postInvalidateDelayed(s.frameMs());
+            else postInvalidateOnAnimation();
+        }
+    }
+
+    private void drawStatus(Canvas c, Screen s, float w, float bar) {
+        ui.rect(c, 0, 0, w, bar, Ui.BAR);
+        ui.rect(c, 0, bar - 1, w, bar, Ui.RULE);
+        float base = ui.baseline(0, bar, 15), x = w - ui.px(10);
+        int pct = battery();
+        x -= ui.text(c, pct < 0 ? "" : pct + "%", x, base, 15, Ui.DIM, false, 0, 1) + ui.px(6);
+        ui.battery(c, x - ui.px(21), (bar - ui.px(10)) / 2, Math.max(0, pct), Ui.DIM);
+        x -= ui.px(21 + 9);
+        if (deck.track() != null) {
+            ui.transport(c, deck.playing(), x - ui.px(10), (bar - ui.px(11)) / 2, 11, Ui.DIM);
+            x -= ui.px(10 + 10);
+        }
+        Calendar cal = Calendar.getInstance();
+        String clock = String.format(java.util.Locale.ROOT, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE));
+        x -= ui.text(c, clock, x, base, 15, Ui.FG, true, 0, 1) + ui.px(10);
+        ui.text(c, s.title(), ui.px(14), ui.baseline(0, bar, 18), 18, Ui.FG, true, x - ui.px(14), -1);
+    }
+
+    private void drawToast(Canvas c, float w, float h) {
+        String text = deck.toastText;
+        boolean chip = deck.toastChip != null;
+        float pad = ui.px(14), chipSize = ui.px(22);
+        float tw = ui.measure(text, 19, true);
+        float maxText = w - ui.px(60) - (chip ? chipSize + ui.px(8) : 0);
+        tw = Math.min(tw, maxText);
+        float bw = tw + pad * 2 + (chip ? chipSize + ui.px(8) : 0), bh = ui.px(40);
+        float left = (w - bw) / 2, top = h - bh - ui.px(14);
+        ui.round(c, left - 1, top - 1, left + bw + 1, top + bh + 1, ui.px(6), 0xFF444444);
+        ui.round(c, left, top, left + bw, top + bh, ui.px(6), 0xF7282828);
+        float x = left + pad;
+        if (chip) {
+            ui.chip(c, deck.toastChip, x, top + (bh - chipSize) / 2, 22, deck.toastColor);
+            x += chipSize + ui.px(8);
+        }
+        ui.text(c, text, x, ui.baseline(top, bh, 19), 19, Ui.FG, true, maxText, -1);
+    }
+
+    /** Battery level, read at most once a minute from the sticky broadcast (no receiver kept). */
+    private int battery() {
+        long now = SystemClock.uptimeMillis();
+        if (battery < 0 || now - batteryRead > 60_000) {
+            Intent i = getContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (i != null) {
+                int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                battery = level < 0 || scale <= 0 ? -1 : level * 100 / scale;
+            }
+            batteryRead = now;
+        }
+        return battery;
+    }
+}

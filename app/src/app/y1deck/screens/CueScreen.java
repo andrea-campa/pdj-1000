@@ -1,0 +1,60 @@
+package app.y1deck.screens;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import app.y1deck.Deck;
+import app.y1deck.export.Cue;
+import app.y1deck.ui.ListScreen;
+import app.y1deck.ui.Row;
+import app.y1deck.ui.Ui;
+
+/** Jump to, rename, recolour or delete a cue of the loaded track. Jump is first, so Centre twice still jumps. */
+public final class CueScreen extends ListScreen {
+    private final Cue cue;
+    private boolean confirmDelete;
+
+    public CueScreen(Deck deck, Cue cue) {
+        super(deck);
+        this.cue = cue;
+    }
+
+    @Override public String title() { return cue.hot() ? "Hot cue " + cue.letter() : "Memory cue"; }
+
+    @Override protected List<Row> build() {
+        List<Row> rows = new ArrayList<>();
+        rows.add(new Row.Action("Jump to " + Ui.time(cue.timeMs, true), null, Row.Action.NORMAL, () -> {
+            deck.player().seek(cue.timeMs);
+            deck.returnToPlayer();
+            deck.toast(cue.name.isEmpty() ? Ui.time(cue.timeMs, false) : cue.name, cue.letter(), cue.color);
+        }));
+        rows.add(new Row.Nav(null, "Name", cue.name.isEmpty() ? "No name" : cue.name, null,
+                () -> deck.push(new TextEntryScreen(deck, "Cue name", cue.name, 24, s -> { cue.name = s; deck.cuesEdited(); }))));
+        if (cue.hot()) {
+            rows.add(new Row.Value("Colour", () -> Ui.CUE_COLOR_NAMES, this::colourIndex, i -> { cue.color = Ui.CUE_COLORS[i]; deck.cuesEdited(); },
+                    i -> Ui.CUE_COLORS[i]));
+        }
+        rows.add(confirmDelete
+                ? new Row.Action("Press Centre again to delete", null, Row.Action.DANGER, () -> {
+                    deck.cues().remove(cue);
+                    deck.cuesEdited();
+                    deck.back();
+                    deck.toast("Cue deleted");
+                })
+                : new Row.Action("Delete cue", null, Row.Action.DANGER, () -> { confirmDelete = true; refresh(); }));
+        return rows;
+    }
+
+    /** The palette entry nearest the cue's colour (rekordbox has more colours than the palette). */
+    private int colourIndex() {
+        int best = 0;
+        long bestD = Long.MAX_VALUE;
+        for (int i = 0; i < Ui.CUE_COLORS.length; i++) {
+            int a = Ui.CUE_COLORS[i], b = cue.color;
+            long dr = (a >> 16 & 255) - (b >> 16 & 255), dg = (a >> 8 & 255) - (b >> 8 & 255), db = (a & 255) - (b & 255);
+            long d = dr * dr + dg * dg + db * db;
+            if (d < bestD) { bestD = d; best = i; }
+        }
+        return best;
+    }
+}
