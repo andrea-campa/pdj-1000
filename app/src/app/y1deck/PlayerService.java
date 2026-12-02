@@ -11,7 +11,9 @@ import android.content.IntentFilter;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Binder;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.view.KeyEvent;
@@ -40,7 +42,13 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         public PlayerService service() { return PlayerService.this; }
     }
 
+    /** Finds where a newly loaded track should start. Answers on the main thread, now or later. */
+    public interface StartPoint { void find(Track t, StartFound done); }
+    public interface StartFound { void found(int ms); }
+
     private static final int NOTIFICATION = 1;
+    /** How long a track waits for its start point before playing from where it is. */
+    private static final long START_WAIT_MS = 2000;
     private static final long POLL_MS = 500;
 
     private final Local binder = new Local();
@@ -55,6 +63,10 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     private int startAt, pendingSeek = -1;
     private int basePos;
     private long baseTime;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private StartPoint startPoint;
+    private boolean startKnown = true;
+    private int loadSeq;
 
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { if (playing) toggle(); }
@@ -84,6 +96,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     }
 
     public void setListener(Listener l) { listener = l; }
+    public void setStartPoint(StartPoint s) { startPoint = s; }
 
     public void setLibrary(Library lib) {
         library = lib;
@@ -103,7 +116,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     }
 
     public Track track() { return track; }
-    public boolean playing() { return playing || wantPlay && !prepared; }
+    public boolean playing() { return playing || wantPlay && (!prepared || !startKnown); }
     public List<Track> queue() { return queue; }
     public int index() { return index; }
 
@@ -143,6 +156,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     public void toggle() {
         if (track == null) return;
         if (!prepared) { wantPlay = !wantPlay; changed(); return; }
+        if (!startKnown && wantPlay && !playing) { wantPlay = false; changed(); return; } // shown as playing while it waits
         if (playing) pauseNow(); else startNow();
     }
 
@@ -180,7 +194,23 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
             fail("Can't play " + t.title);
             return;
         }
+        // a track loaded from its start (not from a cue) may begin at its first memory cue instead
+        final int seq = ++loadSeq;
+        startKnown = startMs > 0 || startPoint == null;
+        if (!startKnown) {
+            main.postDelayed(() -> startFound(seq, 0), START_WAIT_MS);
+            startPoint.find(t, ms -> startFound(seq, ms));
+        }
         changed();
+    }
+
+    private void startFound(int seq, int ms) {
+        if (seq != loadSeq || startKnown) return; // an older track, or already settled
+        startKnown = true;
+        if (ms > 0) {
+            if (prepared) seek(ms); else startAt = ms;
+        }
+        if (prepared && wantPlay && !playing) startNow(); else changed();
     }
 
     @Override public void onPrepared(MediaPlayer p) {
@@ -188,7 +218,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         basePos = startAt;
         baseTime = SystemClock.elapsedRealtime();
         if (startAt > 0) { seeking = true; pendingSeek = startAt; p.seekTo(startAt); }
-        if (wantPlay) startNow(); else changed();
+        if (wantPlay && startKnown) startNow(); else changed();
     }
 
     @Override public void onSeekComplete(MediaPlayer p) {
@@ -238,6 +268,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
 
     private void startNow() {
         if (audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return;
+        startKnown = true; // pressing Play while waiting keeps the position it has
         basePos = mp.getCurrentPosition();
         baseTime = SystemClock.elapsedRealtime();
         mp.start();

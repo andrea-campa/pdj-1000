@@ -41,6 +41,13 @@ public final class Keys {
         return code == 0 ? "" : ((code & 1) == 1 ? MAJOR : MINOR)[code / 2 - 1][0];
     }
 
+    /** The key moved by whole semitones: 7 steps round the Camelot wheel each. Mock: shiftKey(). */
+    public static int shift(int code, int semitones) {
+        if (code == 0) return 0;
+        int n = ((code / 2 - 1 + 7 * semitones) % 12 + 12) % 12 + 1;
+        return n * 2 + (code & 1);
+    }
+
     /** Same key, the relative major/minor, or one step round the Camelot wheel. */
     public static boolean compatible(int a, int b) {
         if (a == 0 || b == 0) return false;

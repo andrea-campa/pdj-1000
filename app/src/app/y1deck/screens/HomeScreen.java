@@ -34,6 +34,8 @@ public final class HomeScreen extends ListScreen {
             int active = deck.filter.active();
             rows.add(new Row.Nav("filter", "Filter", null, active > 0 ? active + " on" : null, () -> deck.push(new FilterScreen(deck))));
         }
+        rows.add(new Row.Nav("tools", "Tools", null, null, () -> deck.push(new app.y1deck.tools.ToolsScreen(deck, false))));
+        rows.add(new Row.Nav("games", "Games", null, null, () -> deck.push(new app.y1deck.tools.ToolsScreen(deck, true))));
         rows.add(new Row.Nav("gear", "Settings", null, null, () -> deck.push(new SettingsScreen(deck))));
         return rows;
     }

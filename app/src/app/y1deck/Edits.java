@@ -1,6 +1,8 @@
 package app.y1deck;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.AtomicFile;
 
 import org.json.JSONArray;
@@ -14,6 +16,8 @@ import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import app.y1deck.export.Cue;
 import app.y1deck.export.Library;
@@ -30,6 +34,11 @@ public final class Edits {
     private static final int MAX_BYTES = 4 * 1024 * 1024;
     private final AtomicFile file;
     private JSONObject root = new JSONObject();
+    private static final long SAVE_DELAY_MS = 400;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService writer = Executors.newSingleThreadExecutor();
+    private final Runnable save = this::flush;
+    private boolean dirty;
 
     Edits(Context context) {
         file = new AtomicFile(new File(context.getFilesDir(), "edits.json"));
@@ -113,15 +122,32 @@ public final class Edits {
         return e;
     }
 
+    /**
+     * Saves soon, off the main thread: changes within SAVE_DELAY_MS go out in one write, so
+     * ticking several tags or turning through ratings never waits on the SD card.
+     */
     private void write() {
-        FileOutputStream out = null;
-        try {
-            out = file.startWrite();
-            out.write(root.toString().getBytes(UTF8));
-            file.finishWrite(out);
-        } catch (IOException e) {
-            if (out != null) file.failWrite(out);
-        }
+        dirty = true;
+        main.removeCallbacks(save);
+        main.postDelayed(save, SAVE_DELAY_MS);
+    }
+
+    /** Writes pending edits now, in the background (called when the app is paused too). */
+    public void flush() {
+        main.removeCallbacks(save);
+        if (!dirty) return;
+        dirty = false;
+        final byte[] bytes = root.toString().getBytes(UTF8); // made here, where the edits change
+        writer.execute(() -> {
+            FileOutputStream out = null;
+            try {
+                out = file.startWrite();
+                out.write(bytes);
+                file.finishWrite(out);
+            } catch (IOException e) {
+                if (out != null) file.failWrite(out);
+            }
+        });
     }
 
     private static int clamp(int v, int lo, int hi) { return Math.max(lo, Math.min(hi, v)); }

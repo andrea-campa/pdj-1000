@@ -170,6 +170,24 @@ kbd{font:600 12px/1 var(--font-ui);padding:3px 6px;border-radius:2px;background:
 .jump button:hover{background:#181C23}
 .jump button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .jump[hidden]{display:none}
+/* tools: a big number in the middle, a hint bar at the bottom (app: tools/ToolScreen) */
+.tool{position:absolute;inset:0;display:flex;flex-direction:column}
+.tool canvas{display:block}
+.tool-head{height:36px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:var(--head);border-bottom:1px solid var(--rule);font-size:16px;font-weight:600;color:var(--s-dim)}
+.tool-main{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0 24px;text-align:center}
+.tool-big{font-size:76px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:var(--s-fg)}
+.tool-unit{font-size:15px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--s-faint);margin-bottom:8px}
+.tool-sub{font-size:19px;font-weight:500;color:var(--s-fg)}
+.tool-sub.dim{color:var(--s-dim)}
+.tool-text{margin:0;font-size:19px;line-height:1.35;color:var(--s-dim);text-align:left}
+.tool-hint{height:34px;flex:none;display:flex;align-items:center;padding:0 14px;font-size:14px;color:var(--s-faint);border-top:1px solid var(--rule)}
+.lamps{display:flex;gap:10px;margin:6px 0}
+.lamp{width:56px;height:16px;border-radius:2px;background:#333}
+.lamp.on{background:var(--s-fg)}
+.lamp.acc.on{background:var(--accent)}
+.deck-row{display:flex;align-items:center;gap:16px}
+.deck-lbl{width:120px;text-align:left;font-size:16px;font-weight:600;color:var(--s-dim)}
+
 .jump button:disabled{opacity:.45;cursor:default}
 body.dragging .device{outline:2px dashed var(--accent);outline-offset:6px}
 .jump button[aria-current="true"]{background:var(--sel);border-color:rgba(61,155,255,.5);color:#fff}
@@ -247,7 +265,9 @@ body.dragging .device{outline:2px dashed var(--accent);outline-offset:6px}
       <h2 class="h">Decisions</h2>
       <ul>
         <li>rekordbox colours and layout. Minimum text size 12 px; titles 20 px.</li>
-        <li>Prev/Next: jump between cues. Hold: change track.</li>
+        <li>Prev/Next: jump between hot and memory cues. Hold: change track.</li>
+        <li>Tracks start at the beginning; Settings can start them at the first memory cue instead, like auto cue on a CDJ.</li>
+        <li>Elapsed time by default; Settings can switch to remaining.</li>
         <li>Menu on Home: back to the player.</li>
         <li>Reads export.pdb, exportExt.pdb and ANLZ files on the player. Nothing runs on the Mac.</li>
         <li>This mock and the app change together: anything changed here goes into the app in the same commit, and the other way round.</li>
@@ -257,9 +277,6 @@ body.dragging .device{outline:2px dashed var(--accent);outline-offset:6px}
     <section class="card">
       <h2 class="h">Open questions</h2>
       <ul>
-        <li>Should Prev and Next include memory cues, or hot cues only?</li>
-        <li>Should a track start from the beginning, or from its first memory cue like a CDJ?</li>
-        <li>Remaining time is the default, as on a CDJ. Keep it, or show elapsed?</li>
         <li>"Y1 Deck" is a working name.</li>
       </ul>
     </section>
@@ -297,6 +314,8 @@ const ICON = {
   filter: '<path d="M2 3h12l-4.5 5.5V13l-3 1.5V8.5z"/>',
   gear: '<path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5" cy="4" r="1.6" fill="currentColor"/><circle cx="10.5" cy="8" r="1.6" fill="currentColor"/><circle cx="7" cy="12" r="1.6" fill="currentColor"/>',
   folder: '<path d="M2 4h4l1.5 1.5H14V13H2z"/>',
+  tools: '<path d="M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z"/>',
+  games: '<rect x="1.5" y="4.5" width="13" height="7" rx="3"/><path d="M4.5 8H7M5.75 6.75v2.5"/><circle cx="11" cy="7" r=".6"/><circle cx="12" cy="9" r=".6"/>',
   chev: '<path d="M6 3l5 5-5 5"/>',
   check: '<path d="M3.5 8.5l3 3 6-7"/>',
   usb: '<path d="M8 1.5v10M5 4.5l3-3 3 3M4 8v2l4 2 4-2V7.5"/><circle cx="8" cy="13.5" r="1.4"/>',
@@ -519,9 +538,10 @@ const state = {
   playing: true,
   track: byId(6), pos: 98.4,
   queue: plTracks(PLAYLISTS[1]), qi: 0,
-  settings: { key: 0, wave: 0, playhead: 0, time: 0, click: 2, sound: 0, volume: 5 },
+  settings: { key: 0, wave: 0, playhead: 0, time: 1, start: 0, click: 2, sound: 0, volume: 5 },
   sort: { pl: 0, all: 0 }, // index into SORTS; 0 keeps the list's own order
   zoom: 1, // index into ZOOM_BARS: 4 bars
+  lanesOffset: 0, // Beat Lanes timing shift in ms (app: Prefs.lanesOffset)
   filter: { bpm: 0, key: 0, rating: 0, color: 0, match: 0, tags: new Set([tagByName('Peak').id]) },
 };
 const keyLabel = k => !k ? '—' : state.settings.key === 0 ? k : CLASSIC[parseKey(k).l][parseKey(k).n - 1];
@@ -650,6 +670,8 @@ const VIEWS = {
     Row.nav({ icon: 'note', label: 'All Tracks', detail: TRACKS.length, go: () => push('tracklist', { src: 'all' }) }),
     Row.nav({ icon: 'tag', label: 'My Tags', detail: state.filter.tags.size ? `${state.filter.tags.size} on` : '', go: () => push('tags') }),
     Row.nav({ icon: 'filter', label: 'Filter', detail: activeFilters() ? `${activeFilters()} on` : '', go: () => push('filter') }),
+    Row.nav({ icon: 'tools', label: 'Tools', go: () => push('tools') }),
+    Row.nav({ icon: 'games', label: 'Games', go: () => push('games') }),
     Row.nav({ icon: 'gear', label: 'Settings', go: () => push('settings') }),
   ] },
   playlists: { title: v => v.parent ? PLAYLISTS.find(p => p.id === v.parent).name : 'Playlists', items: v => {
@@ -693,6 +715,9 @@ const VIEWS = {
       ...(s.wave === 2 ? [Row.empty('3-Band needs the .2EX files that rekordbox 6 and later put in the export. Tracks without them show RGB.')] : []),
       Row.value({ label: 'Playhead', opts: () => ['Centre', 'Left'], get: () => s.playhead, set: i => { s.playhead = i; } }),
       Row.value({ label: 'Time', opts: () => ['Remaining', 'Elapsed'], get: () => s.time, set: i => { s.time = i; } }),
+      Row.sec('Playback'),
+      Row.value({ label: 'Start at', opts: () => START_LABELS, get: () => s.start, set: i => { s.start = i; } }),
+      Row.empty('First memory cue starts each track there, like auto cue on a CDJ. Tracks without a memory cue start at the beginning.'),
       Row.sec('Buttons'),
       Row.value({ label: 'Wheel click', opts: () => CLICK_LABELS, get: () => s.click, set: i => { s.click = i; tick(true); } }),
       ...(s.click === 1 ? [
@@ -792,8 +817,8 @@ const NOTES = {
   trackTags: ['Ticks the My Tags for this one track, Situation first. Changes save as you tick.'],
   cue: ['Jump is selected first, so Centre twice still jumps straight to the cue.', 'Delete needs a second Centre press; Menu backs out.'],
   text: ['Typing on a click wheel: turn to pick a character, Centre types it. Prev deletes, Next adds a space.', 'Pick Done to save. Menu leaves without saving and says so.'],
-  settings: ['The same settings as the app on the player. Change one, then hold Menu and open Now Playing to compare.', 'Playhead: Centre, or Left at a quarter of the width so you see more of what is coming.', 'Wheel click: with Sound on, Click sound and Click volume appear. Each sound previews as you turn through it, and they are the same sounds the app plays. The vibration options buzz on a phone; on a computer a quieter or louder thock stands in.', 'Hold Centre (Enter) for 0.6 s to turn the screen off. The first press after that only wakes it.'],
-  indexing: ['Appears once after each new export. The app reads export.pdb, exportExt.pdb and the analysis files into its own small index, then opens instantly from then on.', 'Music keeps playing while it reads. Menu cancels and keeps the previous index.'],
+  settings: ['The same settings as the app on the player. Change one, then hold Menu and open Now Playing to compare.', 'Playhead: Centre, or Left at a quarter of the width so you see more of what is coming.', 'Start at: Beginning, or First memory cue (like auto cue on a CDJ). Pick a track from a playlist to see it.', 'Wheel click: with Sound on, Click sound and Click volume appear. Each sound previews as you turn through it, and they are the same sounds the app plays. The vibration options buzz on a phone; on a computer a quieter or louder thock stands in.', 'Hold Centre (Enter) for 0.6 s to turn the screen off. The first press after that only wakes it.'],
+  indexing: ['Appears once after each new export. The app reads export.pdb and exportExt.pdb, saves what it needs in its own index file, and opens from that on every later start, even after Android has closed it.', 'Music keeps playing while it reads. Menu cancels and keeps the previous index.'],
   noexport: ['Shown when the player has no rekordbox export. It says what to do next, so you never land on an empty list.'],
 };
 const JUMPS = [
@@ -802,6 +827,378 @@ const JUMPS = [
   ['Track Info', [['home'], ['nowplaying'], ['info', { track: 6 }]]], ['Settings', [['home'], ['settings']]],
   ['Indexing', [['home'], ['settings'], ['indexing']]], ['No export', [['home'], ['noexport']]],
 ];
+
+/* ================= tools ================= */
+// Each tool matches a screen in the app (app/src/app/y1deck/tools/): same layout, rules and numbers.
+VIEWS.tools = { title: () => 'Tools', items: () => [
+  Row.nav({ label: 'Tap Tempo', sub: 'Tap Centre on the beat', go: () => push('tap') }),
+  Row.nav({ label: 'Pitch Calculator', sub: 'The pitch that matches two tempos', go: () => push('pitch') }),
+  Row.nav({ label: 'Metronome', sub: 'A click at any tempo', go: () => push('metro') }),
+] };
+VIEWS.games = { title: () => 'Games', items: () => [
+  Row.nav({ label: 'Beatmatch Trainer', sub: 'Match a second kick by ear', go: () => push('match') }),
+  Row.nav({ label: 'Beat Lanes', sub: 'Hit the beats of the loaded track', go: () => push('lanes') }),
+  Row.nav({ label: 'Guess the Track', sub: 'Name it from five seconds', go: () => push('guess') }),
+] };
+const signed = (x, d) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}`;
+const toolHint = text => `<div class="tool-hint">${esc(text)}</div>`;
+
+/* ----- tool sound: beats scheduled on the audio clock (app: tools/ToolSound) ----- */
+const toolAudio = { pulses: [], timer: null };
+const toolCtx = () => (audio = audio || new (window.AudioContext || window.webkitAudioContext)());
+function bufOf(s) { const b = toolCtx().createBuffer(1, s.length, CLICK_RATE); b.copyToChannel(s, 0); return b; }
+// kick drum for the beatmatch decks: a sine falling from base+100 Hz to base. Same formula as ToolSound.kick()
+function kickSamples(base) {
+  const n = Math.round(CLICK_RATE * .22), out = new Float32Array(n);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / CLICK_RATE;
+    phase += 2 * Math.PI * (base + 100 * Math.exp(-t / .025)) / CLICK_RATE;
+    out[i] = .9 * Math.sin(phase) * Math.exp(-t / .09) * Math.min(1, t / .0005);
+  }
+  return out;
+}
+function startPulse(p, delay = .08) {
+  const ctx = toolCtx(); ctx.resume?.();
+  Object.assign(p, { next: ctx.currentTime + delay, count: 0, hist: [], shift: 0 });
+  toolAudio.pulses.push(p);
+  if (!toolAudio.timer) toolAudio.timer = setInterval(schedulePulses, 25);
+  schedulePulses();
+}
+function stopPulse(p) {
+  if (!p) return;
+  toolAudio.pulses = toolAudio.pulses.filter(x => x !== p);
+  for (const s of p.live || []) try { s.stop(); } catch (e) {}
+  if (!toolAudio.pulses.length) { clearInterval(toolAudio.timer); toolAudio.timer = null; }
+}
+function schedulePulses() {
+  const ctx = toolCtx(), until = ctx.currentTime + .12;
+  for (const p of toolAudio.pulses) {
+    if (p.shift) { p.next += p.shift; p.shift = 0; }
+    while (p.next < until) {
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = p.count % p.perBar === 0 ? p.accent : p.beat; g.gain.value = p.gain;
+      src.connect(g);
+      if (ctx.createStereoPanner) { const pan = ctx.createStereoPanner(); pan.pan.value = p.pan; g.connect(pan).connect(ctx.destination); } else g.connect(ctx.destination);
+      src.start(p.next);
+      p.live = [...(p.live || []).slice(-3), src];
+      p.hist.push([p.next, p.count]); if (p.hist.length > 8) p.hist.shift();
+      p.count++; p.next += 60 / p.bpm;
+    }
+  }
+}
+// which beat a pulse is sounding now (-1 before the first) and when it started
+function pulseAt(p) {
+  const t = toolCtx().currentTime; let h = null;
+  for (const e of p.hist) if (e[0] <= t) h = e;
+  return h ? { count: h[1], at: h[0], frac: (t - h[0]) * p.bpm / 60 } : { count: -1, at: 0, frac: 0 };
+}
+const lampsHtml = (id, acc = true) => `<div class="lamps" id="${id}">${[0, 1, 2, 3].map(i => `<span class="lamp${acc && i === 0 ? ' acc' : ''}"></span>`).join('')}</div>`;
+function lightLamps(id, p) {
+  const el = $('#' + id); if (!el) return;
+  const at = p ? pulseAt(p) : { count: -1, frac: 1 }, on = at.count >= 0 && at.frac < .5 ? at.count % 4 : -1;
+  el.querySelectorAll('.lamp').forEach((l, i) => l.classList.toggle('on', i === on));
+}
+
+/* ----- Tap Tempo (app: tools/TapTempoScreen) ----- */
+// BPM from the first and last of up to 16 taps; a gap over 2 s starts again
+const TAP_RESET_MS = 2000, TAP_KEEP = 16;
+const tapBpm = taps => taps.length < 2 ? 0 : 60000 * (taps.length - 1) / (taps[taps.length - 1] - taps[0]);
+VIEWS.tap = { title: () => 'Tap Tempo', instant: true,
+  render: v => {
+    v.taps = v.taps || [];
+    bodyEl.innerHTML = `<div class="tool"><div class="tool-main"><div class="tool-big" id="tapBpm"></div><div class="tool-unit">BPM</div>
+      <div class="tool-sub" id="tapSub"></div><div class="tool-sub dim" id="tapCmp"></div></div>${toolHint('Centre taps · ◀ starts over')}</div>`;
+    drawTap(v);
+  },
+  centre: v => { const now = inputTime(); if (v.taps.length && now - v.taps[v.taps.length - 1] > TAP_RESET_MS) v.taps = []; v.taps.push(now); if (v.taps.length > TAP_KEEP) v.taps.shift(); drawTap(v); },
+  press: (v, zone) => { if (zone === 'prev') { v.taps = []; drawTap(v); } return zone === 'prev' || zone === 'next'; },
+  frame: v => { const idle = v.taps.length && performance.now() - v.taps[v.taps.length - 1] > TAP_RESET_MS; if (idle !== v.idle) { v.idle = idle; drawTap(v); } },
+};
+function drawTap(v) {
+  const bpm = tapBpm(v.taps), tr = state.track;
+  $('#tapBpm').textContent = bpm ? bpm.toFixed(1) : '—';
+  $('#tapSub').textContent = !v.taps.length ? 'Tap Centre on the beat' : v.taps.length === 1 ? 'Keep tapping' : v.idle ? `${v.taps.length} taps · the next tap starts over` : `${v.taps.length} taps`;
+  $('#tapCmp').textContent = bpm && tr ? `Loaded track ${tr.bpm.toFixed(1)} · ${signed((bpm / tr.bpm - 1) * 100, 1)}%` : '';
+}
+
+/* ----- Pitch Calculator (app: tools/PitchScreen) ----- */
+const PITCH_BPMS = Array.from({ length: 281 }, (_, i) => 60 + i * .5); // 60 to 200 BPM in halves
+const pitchIndex = bpm => clamp(Math.round((bpm - 60) * 2), 0, PITCH_BPMS.length - 1);
+// a semitone up moves 7 steps round the Camelot wheel; the letter stays
+const shiftKey = (k, semis) => { const p = parseKey(k); return `${((p.n - 1 + 7 * semis) % 12 + 12) % 12 + 1}${p.l}`; };
+const pitchRange = pct => Math.abs(pct) <= 6 ? 'Fits ±6%' : Math.abs(pct) <= 10 ? 'Needs ±10%' : Math.abs(pct) <= 16 ? 'Needs ±16%' : 'Wider than ±16%';
+VIEWS.pitch = { title: () => 'Pitch Calculator', items: v => {
+  if (v.from == null) { v.from = pitchIndex(state.track.bpm); v.to = pitchIndex(128); }
+  const a = PITCH_BPMS[v.from], b = PITCH_BPMS[v.to], pct = (b / a - 1) * 100, semis = 12 * Math.log2(b / a), tr = state.track;
+  const labels = () => PITCH_BPMS.map(x => `${x.toFixed(1)} BPM`);
+  return [
+    Row.value({ label: 'From', opts: labels, get: () => v.from, set: i => { v.from = i; } }),
+    Row.value({ label: 'To', opts: labels, get: () => v.to, set: i => { v.to = i; } }),
+    Row.action({ label: 'From the loaded track', detail: `${tr.bpm.toFixed(1)} BPM`, run: () => { v.from = pitchIndex(tr.bpm); refresh(); } }),
+    Row.sec('Result'),
+    Row.field('Pitch', `${signed(pct, 2)}%`),
+    Row.field('Range', pitchRange(pct)),
+    Row.field('Key shift', `${signed(semis, 2)} semitones`),
+    ...(tr.key ? [Row.field('Loaded key', `${esc(keyLabel(tr.key))} → ${esc(keyLabel(shiftKey(tr.key, Math.round(semis))))}`)] : []),
+    Row.empty('With Master Tempo off the key moves with the pitch: about 6% is a semitone. The loaded key is shown at that pitch.'),
+  ];
+} };
+
+/* ----- Metronome (app: tools/MetronomeScreen) ----- */
+VIEWS.metro = { title: () => 'Metronome',
+  render: v => {
+    if (v.bpm == null) v.bpm = clamp(Math.round(state.track.bpm), 40, 240);
+    bodyEl.innerHTML = `<div class="tool"><div class="tool-main"><div class="tool-big" id="metBpm"></div><div class="tool-unit">BPM</div>
+      ${lampsHtml('metLamps')}<div class="tool-sub" id="metSub"></div></div>${toolHint('Wheel tempo · Centre start/stop · ▶ loaded track')}</div>`;
+    drawMetro(v);
+  },
+  wheel: (v, dir) => { const b = clamp(v.bpm + dir * accel(), 40, 240); if (b === v.bpm) return false; v.bpm = b; if (v.p) v.p.bpm = b; drawMetro(v); return true; },
+  centre: v => {
+    if (v.p) { stopPulse(v.p); v.p = null; }
+    else { v.p = { bpm: v.bpm, perBar: 4, beat: bufOf(clickSamples(1)), accent: bufOf(clickSamples(2)), gain: .8, pan: 0 }; startPulse(v.p); }
+    drawMetro(v);
+  },
+  press: (v, zone) => { if (zone === 'next') { v.bpm = clamp(Math.round(state.track.bpm), 40, 240); if (v.p) v.p.bpm = v.bpm; drawMetro(v); } return zone === 'prev' || zone === 'next'; },
+  frame: v => lightLamps('metLamps', v.p),
+  leave: v => { stopPulse(v.p); v.p = null; },
+};
+function drawMetro(v) { $('#metBpm').textContent = v.bpm; $('#metSub').textContent = v.p ? 'Playing · first beat of the bar is accented' : 'Stopped'; }
+
+/* ----- Beatmatch Trainer (app: tools/BeatmatchScreen) ----- */
+// Deck 1 plays in the left ear at a set tempo; deck 2 in the right ear starts 1–5% off and out of phase.
+const matchScore = (bpmErr, ms) => Math.max(0, Math.round(100 - bpmErr * 40 - Math.abs(ms) / 2));
+const matchGrade = s => s >= 90 ? 'Locked' : s >= 70 ? 'Close' : s >= 40 ? 'Drifting' : 'Train wreck';
+VIEWS.match = { title: () => 'Beatmatch Trainer',
+  render: v => {
+    v.round = v.round || 0; v.total = v.total || 0;
+    bodyEl.innerHTML = `<div class="tool"><div class="tool-head"><span id="mRound"></span><span id="mTotal"></span></div>
+      <div class="tool-main" id="mMain"></div><div class="tool-hint" id="mHint"></div></div>`;
+    drawMatch(v);
+  },
+  wheel: (v, dir) => {
+    if (!v.b || v.done) return false;
+    const b = clamp(Math.round((v.b.bpm + dir * .1 * accel()) * 10) / 10, 60, 200);
+    if (b === v.b.bpm) return false;
+    v.b.bpm = b; return true;
+  },
+  centre: v => (v.b && !v.done ? lockIn(v) : newRound(v)),
+  press: (v, zone, long) => { if ((zone === 'prev' || zone === 'next') && !long && v.b && !v.done) v.b.shift += zone === 'next' ? -.015 : .015; return zone === 'prev' || zone === 'next'; },
+  frame: v => { lightLamps('mLampA', v.done ? null : v.a); lightLamps('mLampB', v.done ? null : v.b); },
+  leave: v => { stopPulse(v.a); stopPulse(v.b); v.a = v.b = null; v.done = false; },
+};
+function newRound(v) {
+  stopPulse(v.a); stopPulse(v.b);
+  const a = 118 + Math.floor(Math.random() * 15), off = (1 + Math.random() * 4) / 100 * (Math.random() < .5 ? -1 : 1);
+  v.round++; v.done = false; v.result = null;
+  v.a = { bpm: a, perBar: 4, beat: bufOf(kickSamples(48)), accent: bufOf(kickSamples(48)), gain: .9, pan: -.6 };
+  v.b = { bpm: Math.round(a * (1 + off) * 10) / 10, perBar: 4, beat: bufOf(kickSamples(64)), accent: bufOf(kickSamples(64)), gain: .9, pan: .6 };
+  startPulse(v.a); startPulse(v.b, .08 + Math.random() * 60 / v.b.bpm);
+  drawMatch(v);
+}
+function lockIn(v) {
+  const pa = pulseAt(v.a), pb = pulseAt(v.b), P = 60 / v.a.bpm;
+  let d = ((pb.at - pa.at) % P + P) % P; if (d > P / 2) d -= P;
+  const ms = Math.round(d * 1000), err = Math.abs(v.b.bpm - v.a.bpm), score = matchScore(err, ms);
+  v.result = { ms, err, score, bpm: v.b.bpm, target: v.a.bpm };
+  v.total += score; v.done = true;
+  stopPulse(v.a); stopPulse(v.b);
+  drawMatch(v);
+}
+function drawMatch(v) {
+  $('#mRound').textContent = v.round ? `Round ${v.round}` : 'Beatmatch Trainer';
+  $('#mTotal').textContent = v.round ? `Total ${v.total}` : '';
+  const r = v.result;
+  if (!v.round) {
+    $('#mMain').innerHTML = `<p class="tool-text">Two kicks play, one in each ear. Turn the wheel to bring deck 2 to deck 1's tempo, nudge it into phase with ◀ ▶, then press Centre.</p>`;
+    $('#mHint').textContent = 'Centre starts · use earphones';
+  } else if (r) {
+    $('#mMain').innerHTML = `<div class="tool-big">${r.score}</div><div class="tool-unit">${esc(matchGrade(r.score))}</div>
+      <div class="tool-sub">Deck 2 ${r.bpm.toFixed(1)} · deck 1 ${r.target.toFixed(1)} BPM</div>
+      <div class="tool-sub dim">${r.ms === 0 ? 'Right on the beat' : `${Math.abs(r.ms)} ms ${r.ms > 0 ? 'late' : 'early'}`}</div>`;
+    $('#mHint').textContent = 'Centre plays the next round';
+  } else {
+    $('#mMain').innerHTML = `<div class="deck-row"><span class="deck-lbl">Deck 1 · left</span>${lampsHtml('mLampA')}</div>
+      <div class="deck-row"><span class="deck-lbl">Deck 2 · right</span>${lampsHtml('mLampB')}</div>`;
+    $('#mHint').textContent = 'Wheel deck 2 tempo · ◀ ▶ nudge · Centre locks in';
+  }
+}
+
+/* ----- Beat Lanes (app: tools/BeatLanesScreen) ----- */
+// One note per beat for 32 bars, from the first bar at least 2 s in. The lane follows the strongest band of
+// the waveform on that beat (low: ◀, mid: Centre, high: ▶); the last beat of every 8 bars is a wheel note.
+// Never three in a row on one lane. Same rule as BeatLanesScreen.chart().
+const LANE_BARS = 32, LANE_LEAD = 2, LANE_LOOK = 1.4, LANE_PERFECT = .045, LANE_GOOD = .09;
+const LANE_COLORS = ['#2053D9', '#F2AA3C', '#E8E8E8'];
+function lanesChart(tr) {
+  const W = wave(tr), notes = [];
+  let b0 = Math.max(0, Math.ceil((LANE_LEAD - tr.t0) / tr.beat)); b0 = Math.ceil(b0 / 4) * 4;
+  let last = -1, run = 0;
+  for (let k = 0; k < LANE_BARS * 4; k++) {
+    const t = tr.t0 + (b0 + k) * tr.beat;
+    if (t > tr.dur - 1) break;
+    if (k % 32 === 31) { notes.push({ t, lane: 3 }); last = -1; run = 0; continue; }
+    const i = Math.round(t * RATE), [l, m, h] = aggMax(W, i - 2, i + 3);
+    if (Math.max(l, m, h) < .08) continue; // nothing playing: no note
+    let lane = l >= m && l >= h ? 0 : m >= h ? 1 : 2;
+    if (lane === last) { if (++run >= 2) { lane = (lane + 1 + (k >> 2) % 2) % 3; run = 0; } } else run = 0;
+    last = lane; notes.push({ t, lane });
+  }
+  return notes;
+}
+const laneMult = combo => Math.min(4, 1 + Math.floor(combo / 10));
+VIEWS.lanes = { title: () => 'Beat Lanes', instant: true,
+  render: v => {
+    v.phase = v.phase || 'ready';
+    bodyEl.innerHTML = `<div class="tool"><canvas id="lanesCv"></canvas></div>`;
+    v.c = prepCanvas($('#lanesCv'), 480, 330);
+    drawLanes(v);
+  },
+  wheel: (v, dir) => {
+    if (v.phase === 'ready') { const o = clamp(state.lanesOffset + dir * 10, -200, 200); if (o === state.lanesOffset) return false; state.lanesOffset = o; drawLanes(v); return true; }
+    if (v.phase === 'play') { laneHit(v, 3); return true; }
+    return false;
+  },
+  centre: v => (v.phase === 'play' ? laneHit(v, 1) : startLanes(v)),
+  press: (v, zone, long) => {
+    if (v.phase === 'play' && (zone === 'prev' || zone === 'next')) { if (!long) laneHit(v, zone === 'prev' ? 0 : 2); return true; }
+    return zone === 'prev' || zone === 'next';
+  },
+  frame: v => { if (v.phase === 'play') tickLanes(v); drawLanes(v); },
+  leave: v => { if (v.phase === 'play') { state.playing = false; v.phase = 'ready'; } },
+};
+const lanePos = () => state.playing ? state.pos + Math.min(.1, (performance.now() - lastFrame) / 1000) : state.pos;
+function startLanes(v) {
+  const tr = state.track;
+  v.notes = lanesChart(tr); v.tr = tr;
+  if (v.notes.length < 8) return toast('Pick a track with a beat grid');
+  Object.assign(v, { phase: 'play', score: 0, combo: 0, best: 0, n: [0, 0, 0], flash: null, beatSeen: -1 });
+  setPos(v.notes[0].t - LANE_LEAD); state.playing = true; renderStatus();
+}
+function judge(v, note, dt) {
+  const kind = Math.abs(dt) <= LANE_PERFECT ? 0 : 1;
+  note.done = true; v.n[kind]++; v.combo++; v.best = Math.max(v.best, v.combo);
+  v.score += (kind === 0 ? 100 : 50) * laneMult(v.combo);
+  v.flash = { text: kind === 0 ? 'PERFECT' : 'GOOD', at: performance.now(), lane: note.lane };
+}
+// song time when the button was pressed (app: BeatLanesScreen.pressedAt)
+const hitPos = () => lanePos() - (state.playing ? inputLag() : 0);
+function laneHit(v, lane) {
+  const now = hitPos() + state.lanesOffset / 1000;
+  const note = v.notes.find(n => !n.done && n.lane === lane && Math.abs(n.t - now) <= LANE_GOOD);
+  if (note) judge(v, note, note.t - now);
+  else if (lane !== 3) { v.combo = 0; v.flash = { text: 'OFF BEAT', at: performance.now(), lane }; }
+}
+function tickLanes(v) {
+  if (v.tr !== state.track) { v.phase = 'ready'; return; }
+  const now = lanePos() + state.lanesOffset / 1000;
+  for (const n of v.notes) if (!n.done && n.t < now - LANE_GOOD) { n.done = true; n.miss = true; v.n[2]++; v.combo = 0; v.flash = { text: 'MISS', at: performance.now(), lane: n.lane }; }
+  // the example tracks have no audio in the mock: a soft kick on each beat stands in for the music
+  if (!v.tr.real && state.playing) { const b = Math.floor((state.pos - v.tr.t0) / v.tr.beat); if (b !== v.beatSeen) { if (v.beatSeen >= 0) playClick(0, .35); v.beatSeen = b; } }
+  if (now > v.notes[v.notes.length - 1].t + 1.5) { v.phase = 'done'; state.playing = false; renderStatus(); }
+}
+function drawLanes(v) {
+  const { ctx, w, h } = v.c, hud = 36, hitY = 278, laneW = 130, x0 = (w - laneW * 3) / 2;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#0E0E0E'; ctx.fillRect(0, 0, w, h);
+  ctx.textBaseline = 'middle';
+  const text = (s, x, y, size, color, align = 'center', weight = 700) => { ctx.fillStyle = color; ctx.font = `${weight} ${size}px "Roboto Condensed", "Arial Narrow", sans-serif`; ctx.textAlign = align; ctx.fillText(s, x, y); };
+  if (v.phase === 'ready' || v.phase === 'done') {
+    const tr = state.track;
+    if (v.phase === 'done') {
+      const total = v.n[0] + v.n[1] + v.n[2], acc = total ? Math.round((v.n[0] + v.n[1] * .5) / total * 100) : 0;
+      text(String(v.score), w / 2, 84, 64, '#F2F2F2');
+      text(`${acc}% · best combo ${v.best}`, w / 2, 134, 20, '#BCC1C8', 'center', 500);
+      text(`Perfect ${v.n[0]}   Good ${v.n[1]}   Miss ${v.n[2]}`, w / 2, 170, 20, '#BCC1C8', 'center', 500);
+    } else {
+      text(tr.title, w / 2, 70, 26, '#F2F2F2');
+      text(`${LANE_BARS} bars · ◀ low · Centre mid · ▶ high · wheel on the blue bars`, w / 2, 110, 17, '#BCC1C8', 'center', 500);
+      text(`Timing ${state.lanesOffset > 0 ? '+' : ''}${state.lanesOffset} ms`, w / 2, 160, 22, '#F2F2F2');
+      text('Turn the wheel if your hits land early or late', w / 2, 190, 16, '#9097A0', 'center', 500);
+    }
+    ctx.fillStyle = '#2B2B2B'; ctx.fillRect(0, h - 34, w, 1);
+    text(v.phase === 'done' ? 'Centre plays again · Menu leaves' : 'Centre starts the loaded track', 14, h - 17, 14, '#9097A0', 'left', 500);
+    return;
+  }
+  const now = lanePos() + state.lanesOffset / 1000, y = t => hitY - (t - now) / LANE_LOOK * (hitY - hud);
+  for (let i = 0; i < 3; i++) { ctx.fillStyle = i % 2 ? '#141414' : '#111'; ctx.fillRect(x0 + i * laneW, hud, laneW, h - hud); }
+  ctx.fillStyle = '#F2F2F2'; ctx.fillRect(x0, hitY - 1, laneW * 3, 2);
+  for (const n of v.notes) {
+    if (n.done && !n.miss) continue;
+    const ny = y(n.t); if (ny < hud - 20 || ny > h + 20) continue;
+    ctx.globalAlpha = n.miss ? .25 : 1;
+    if (n.lane === 3) { ctx.fillStyle = '#3D9BFF'; ctx.fillRect(x0, ny - 9, laneW * 3, 18); text('TURN', w / 2, ny, 14, '#06101C'); }
+    else { ctx.fillStyle = LANE_COLORS[n.lane]; ctx.fillRect(x0 + n.lane * laneW + 10, ny - 9, laneW - 20, 18); }
+    ctx.globalAlpha = 1;
+  }
+  ['◀', '●', '▶'].forEach((s, i) => text(s, x0 + i * laneW + laneW / 2, hitY + 26, 20, LANE_COLORS[i]));
+  ctx.fillStyle = '#1D1D1D'; ctx.fillRect(0, 0, w, hud); ctx.fillStyle = '#2B2B2B'; ctx.fillRect(0, hud - 1, w, 1);
+  text(String(v.score), 14, hud / 2, 22, '#F2F2F2', 'left');
+  text(v.combo >= 10 ? `${v.combo} combo ×${laneMult(v.combo)}` : v.combo ? `${v.combo} combo` : '', w / 2, hud / 2, 18, '#BCC1C8');
+  const left = v.notes.filter(n => !n.done).length;
+  text(`${left} to go`, w - 14, hud / 2, 16, '#9097A0', 'right', 500);
+  if (v.flash && performance.now() - v.flash.at < 450) {
+    const fx = v.flash.lane === 3 ? w / 2 : x0 + v.flash.lane * laneW + laneW / 2;
+    text(v.flash.text, fx, hitY - 26, 18, v.flash.text === 'PERFECT' ? '#52D37E' : v.flash.text === 'GOOD' ? '#F2F2F2' : '#FF6B5E');
+  }
+}
+
+/* ----- Guess the Track (app: tools/GuessScreen) ----- */
+// Five seconds from 30–70% into a random track; pick its title from four. No track twice in five rounds.
+const GUESS_CLIP = 5;
+VIEWS.guess = { title: () => 'Guess the Track',
+  items: v => {
+    if (!v.opts) guessRound(v);
+    const rows = [Row.colhead(`Round ${v.round}`, `Score ${v.score} · Streak ${v.streak}`)];
+    rows.push(Row.empty(v.answer == null ? (v.target.real ? 'Listen…' : 'Listen… (the example tracks have no audio in this mock; on the player you hear the clip)')
+      : v.answer === v.target ? 'Right!' : `It was ${v.target.title}.`));
+    v.opts.forEach(tr => {
+      const mark = v.answer == null ? null : tr === v.target ? '✓' : tr === v.answer ? '✗' : null;
+      rows.push(Row.nav({ label: tr.title, sub: tr.artist, detail: mark, go: () => guessPick(v, tr) }));
+    });
+    rows.push(Row.empty(v.answer == null ? 'Centre answers · ◀ plays the clip again' : 'Centre plays the next round'));
+    return rows;
+  },
+  press: (v, zone, long) => { if (zone === 'prev' && !long && v.answer == null) guessClip(v); return zone === 'prev' || zone === 'next'; },
+  leave: v => guessStop(v),
+};
+function guessRound(v) {
+  v.round = (v.round || 0) + 1; v.score = v.score || 0; v.streak = v.streak || 0; v.recent = v.recent || [];
+  const pool = TRACKS.filter(t => !v.recent.includes(t));
+  v.target = pool[Math.floor(Math.random() * pool.length)];
+  v.recent = [...v.recent, v.target].slice(-5);
+  const others = TRACKS.filter(t => t !== v.target).sort(() => Math.random() - .5).slice(0, 3);
+  v.opts = [v.target, ...others].sort(() => Math.random() - .5);
+  v.answer = null;
+  v.start = v.target.dur * (.3 + Math.random() * .4);
+  guessClip(v);
+}
+function guessClip(v) {
+  guessStop(v);
+  if (state.playing) { state.playing = false; renderStatus(); } // the clip is not mixed with the music
+  if (!v.target.real) return;
+  v.clip = new Audio(v.target.el.src); v.clip.currentTime = v.start; v.clip.play().catch(() => {});
+  v.clipTimer = setTimeout(() => guessStop(v), GUESS_CLIP * 1000);
+}
+function guessStop(v) { clearTimeout(v.clipTimer); if (v.clip) { v.clip.pause(); v.clip = null; } }
+function guessPick(v, tr) {
+  if (v.answer != null) { v.opts = null; return refresh(); }
+  v.answer = tr; guessStop(v);
+  if (tr === v.target) { v.score++; v.streak++; } else v.streak = 0;
+  refresh();
+}
+
+Object.assign(NOTES, {
+  tools: ['Tempo helpers for prep: Tap Tempo, Pitch Calculator and Metronome. Each opens its own screen; Menu comes back here.'],
+  games: ['Games for practice: beatmatching by ear, a rhythm game on the loaded track, and guessing tracks from your library. Each opens its own screen; Menu comes back here.'],
+  tap: ['Tap Centre on the beat. BPM is worked out from the first and last of your last 16 taps, so it settles as you keep going.', 'Stop for 2 seconds and the next tap starts a new count. Prev starts over straight away.', 'Taps act when you press, not when you let go, and are timed from the press itself, so a busy moment does not bend the tempo.', 'The line underneath compares your tempo with the loaded track.'],
+  pitch: ['From and To are tempos from 60 to 200 BPM in halves. From starts at the loaded track; "From the loaded track" sets it again.', 'Pitch is the fader setting that turns From into To. Range says which pitch range on a CDJ reaches it.', 'Key shift is how far the key moves with Master Tempo off. The loaded key row shows where it lands, rounded to the nearest semitone.'],
+  metro: ['Turn the wheel to set the tempo, 40 to 240 BPM; spin fast for bigger steps. Next takes the loaded track\'s tempo.', 'Centre starts and stops it. Four lamps follow the beat; the first beat of each bar is accented, in sound and colour.', 'It uses the same click sounds as the wheel, and stops when you leave the screen.'],
+  match: ['Ear training for beatmatching. Deck 1 plays a kick in the left ear; deck 2 plays a higher kick in the right ear, 1 to 5% off and out of phase.', 'Turn the wheel to change deck 2\'s tempo in 0.1 BPM steps. Prev and Next nudge it 15 ms earlier or later, like touching a jog wheel.', 'The lamps flash on each deck\'s beats. When it sounds like one kick, press Centre.', 'The score starts at 100 and loses 40 points per BPM off and 1 point per 2 ms out of phase. 90 or more is Locked.'],
+  lanes: ['A rhythm game on the loaded track. Notes fall in three lanes for Prev, Centre and Next; blue bars across all lanes mean turn the wheel.', 'The chart comes from the track itself: one note per beat on the beat grid, in the lane of the waveform\'s strongest band (low, mid or high). Every eighth bar ends with a wheel note.', 'Within 45 ms is Perfect, within 90 ms Good. Every 10 hits in a row raises the multiplier, up to ×4.', 'If hits feel early or late, turn the wheel on the start screen to shift the timing; the player keeps it. Buttons act when pressed, and each hit is timed from the press itself. Play/Pause pauses the game.', 'In the mock the example tracks have no audio, so a soft kick plays on each beat. Load a real track to play along to music.'],
+  guess: ['Plays five seconds from somewhere between 30% and 70% into a random track in your library. Pick the title from four.', 'Prev plays the clip again. A track does not come back within five rounds.', 'Starting a round pauses the music, so the clip is not mixed with it.', 'In the mock only tracks you loaded yourself play a clip.'],
+});
+JUMPS.push(['Tools', [['home'], ['tools']]], ['Games', [['home'], ['games']]]);
 
 /* ================= rendering ================= */
 const bodyEl = $('#body'), stTitle = $('#stTitle'), stIc = $('#stIc');
@@ -816,8 +1213,11 @@ function renderStatus() {
   lastClock = clockText();
   stIc.innerHTML = `${state.playing ? PLAY_SMALL : PAUSE_SMALL}${BATTERY}<span>82%</span><span class="st-clock">${lastClock}</span>`; // same order as DeckView.drawStatus
 }
+let shown = null; // the view on screen, so a tool can stop its sound when it is left (app: Screen.onHide)
 function render(dir) {
   const v = top(), def = VIEWS[v.type];
+  if (shown && shown !== v) VIEWS[shown.type].leave?.(shown);
+  shown = v;
   np = null;
   renderStatus();
   if (def.render) def.render(v); else renderList(v);
@@ -922,8 +1322,15 @@ function back() {
 }
 function goHome() { if (state.stack.length > 1) { state.stack.length = 1; render('back'); } }
 function load(tr, pos = 0) { state.track = tr; state.pos = pos; }
+// where a track starts when it loads: 0, or its first memory cue (app: Prefs.startAt, Deck.findStart)
+const START_LABELS = ['Beginning', 'First memory cue'];
+function startPos(tr) {
+  if (state.settings.start !== 1) return 0;
+  const mem = tr.cues.filter(c => c.kind === 'mem').map(c => c.t);
+  return mem.length ? Math.min(...mem) : 0;
+}
 function playFrom(list, tr, title) {
-  state.queue = list; state.qi = list.indexOf(tr); load(tr); state.playing = true;
+  state.queue = list; state.qi = list.indexOf(tr); load(tr, startPos(tr)); state.playing = true;
   push('nowplaying');
   toast(`Playing from ${esc(title)}`);
 }
@@ -939,7 +1346,7 @@ function cueJump(dir) {
 function trackSkip(dir, auto = false) {
   const qi = state.qi + dir;
   if (qi < 0 || qi >= state.queue.length) { if (!auto) transportToast(dir > 0 ? 'End of the list' : 'Start of the list'); return false; }
-  state.qi = qi; load(state.queue[qi]);
+  state.qi = qi; load(state.queue[qi], startPos(state.queue[qi]));
   transportToast(`${dir > 0 ? 'Next' : 'Previous'}: ${esc(state.track.title)}`);
   afterTransport();
   return true;
@@ -1023,7 +1430,15 @@ function screenOff() { asleep = true; $('#screen').classList.add('off'); }
 function wake() { asleep = false; $('#screen').classList.remove('off'); }
 // Centre acts on release, so holding it can start a chord: Centre + Prev/Next or Centre + wheel zooms the waveform
 let centreHeld = null;
+// screens that time presses (taps, rhythm game) take Centre, Prev and Next on press, not release (app: Screen.instantButtons)
+const instant = () => !!VIEWS[top().type].instant;
+// when the key or wheel event being handled happened (its own timestamp), so taps and hits are timed
+// from the press, not from when the page got round to it (app: Deck.inputTime, inputLagMs)
+let inputAt = 0;
+const inputTime = () => inputAt || performance.now();
+const inputLag = () => clamp(performance.now() - inputTime(), 0, 250) / 1000;
 function centreDown() {
+  if (instant()) { flash('centre'); return centre(); }
   if (centreHeld) return;
   centreHeld = { chord: false };
   centreHeld.timer = setTimeout(() => { if (centreHeld && !centreHeld.chord) { centreHeld.chord = true; screenOff(); } }, CENTRE_HOLD_MS);
@@ -1084,13 +1499,14 @@ const held = {}, swallowed = new Set();
 const WAKE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'Backspace', 'Enter', ' ']);
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  inputAt = e.timeStamp;
   if (e.target.closest && e.target.closest('.jump') && (e.key === 'Enter' || e.key === ' ')) return;
   if (asleep && WAKE_KEYS.has(e.key)) { e.preventDefault(); if (!e.repeat) { wake(); swallowed.add(e.key); } return; }
   if (swallowed.has(e.key)) { e.preventDefault(); return; }
   const zone = HOLD_KEYS[e.key];
   if (zone) {
     e.preventDefault(); if (e.repeat || held[e.key]) return;
-    if (zone !== 'menu' && centreHeld) { press(zone, false); return; }
+    if (zone !== 'menu' && (centreHeld || instant())) { press(zone, false); return; }
     held[e.key] = { long: false, timer: setTimeout(() => { held[e.key].long = true; press(zone, true); }, LONG_MS) };
     return;
   }
@@ -1110,6 +1526,7 @@ document.addEventListener('keyup', e => {
 let wheelAcc = 0;
 $('#device').addEventListener('wheel', e => {
   e.preventDefault();
+  inputAt = e.timeStamp;
   if (asleep) { wheelAcc = 0; return wake(); }
   wheelAcc += e.deltaY;
   while (Math.abs(wheelAcc) >= 40) {
@@ -1126,13 +1543,15 @@ const angleOf = (e, d) => Math.atan2(e.clientY - d.cy, e.clientX - d.cx);
 const zoneOf = a => { const d = x => Math.abs(Math.atan2(Math.sin(a - x), Math.cos(a - x))); return d(-Math.PI / 2) < Math.PI / 4 ? 'menu' : d(0) < Math.PI / 4 ? 'next' : d(Math.PI / 2) < Math.PI / 4 ? 'play' : 'prev'; };
 let pointerSwallow = false;
 wheelEl.addEventListener('pointerdown', e => {
+  inputAt = e.timeStamp;
   if (asleep) { wake(); pointerSwallow = true; return; }
   if (e.target.closest('.centre')) return;
   wheelEl.setPointerCapture(e.pointerId);
   const r = wheelEl.getBoundingClientRect();
   drag = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, moved: false, long: false, acc: 0, total: 0 };
   drag.last = angleOf(e, drag); drag.zone = zoneOf(drag.last);
-  drag.timer = setTimeout(() => { if (drag && !drag.moved) { drag.long = true; press(drag.zone, true); } }, LONG_MS);
+  if (instant() && (drag.zone === 'prev' || drag.zone === 'next')) { drag.instant = true; press(drag.zone, false); }
+  if (!drag.instant) drag.timer = setTimeout(() => { if (drag && !drag.moved) { drag.long = true; press(drag.zone, true); } }, LONG_MS);
 });
 wheelEl.addEventListener('pointermove', e => {
   if (!drag) return;
@@ -1143,11 +1562,11 @@ wheelEl.addEventListener('pointermove', e => {
   while (drag.acc >= STEP_RAD) { wheel(1); drag.acc -= STEP_RAD; }
   while (drag.acc <= -STEP_RAD) { wheel(-1); drag.acc += STEP_RAD; }
 });
-const endDrag = () => { if (!drag) return; clearTimeout(drag.timer); if (!drag.moved && !drag.long) press(drag.zone, false); drag = null; };
+const endDrag = () => { if (!drag) return; clearTimeout(drag.timer); if (!drag.moved && !drag.long && !drag.instant) press(drag.zone, false); drag = null; };
 wheelEl.addEventListener('pointerup', e => { if (pointerSwallow) { pointerSwallow = false; return; } endDrag(e); });
 wheelEl.addEventListener('pointercancel', () => { if (drag) clearTimeout(drag.timer); drag = null; });
 const centreBtn = $('#centre');
-centreBtn.addEventListener('pointerdown', e => { if (asleep || pointerSwallow) { e.stopPropagation(); if (asleep) { wake(); pointerSwallow = true; } return; } centreBtn.setPointerCapture(e.pointerId); centreDown(); });
+centreBtn.addEventListener('pointerdown', e => { inputAt = e.timeStamp; if (asleep || pointerSwallow) { e.stopPropagation(); if (asleep) { wake(); pointerSwallow = true; } return; } centreBtn.setPointerCapture(e.pointerId); centreDown(); });
 centreBtn.addEventListener('pointerup', () => { if (pointerSwallow) { pointerSwallow = false; return; } centreUp(); $('#device').focus({ preventScroll: true }); });
 centreBtn.addEventListener('pointercancel', () => centreUp(true));
 window.addEventListener('blur', () => centreUp(true));
@@ -1163,8 +1582,8 @@ jumpEl.addEventListener('click', e => {
   $('#device').focus({ preventScroll: true });
 });
 function updateNotes(v) {
-  const label = { trackTags: 'Track Info', cue: 'Track Info', text: 'Track Info', home: 'Home', playlists: 'Playlists', tracklist: 'Track list', tags: 'My Tags', filter: 'Filter', nowplaying: 'Now Playing', info: 'Track Info', settings: 'Settings', indexing: 'Indexing', noexport: 'No export' }[v.type];
-  $('#notesTitle').textContent = `On this screen: ${label}`;
+  const label = { trackTags: 'Track Info', cue: 'Track Info', text: 'Track Info', home: 'Home', playlists: 'Playlists', tracklist: 'Track list', tags: 'My Tags', filter: 'Filter', nowplaying: 'Now Playing', info: 'Track Info', settings: 'Settings', indexing: 'Indexing', noexport: 'No export', tools: 'Tools', tap: 'Tools', pitch: 'Tools', metro: 'Tools', games: 'Games', match: 'Games', lanes: 'Games', guess: 'Games' }[v.type];
+  $('#notesTitle').textContent = `On this screen: ${(label === 'Tools' || label === 'Games') && v.type !== 'tools' && v.type !== 'games' ? VIEWS[v.type].title(v) : label}`;
   $('#notesList').innerHTML = NOTES[v.type].map(n => `<li>${esc(n)}</li>`).join('');
   jumpEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-current', String(JUMPS[b.dataset.j][0] === label)));
 }
@@ -1341,6 +1760,7 @@ function frame(now) {
   if (clockText() !== lastClock) renderStatus();
   if (np) drawNP();
   else if (v.type === 'indexing') tickIndexing(v, now);
+  else VIEWS[v.type].frame?.(v, now);
   requestAnimationFrame(frame);
 }
 state.stack = [{ type: 'home' }, { type: 'nowplaying' }];

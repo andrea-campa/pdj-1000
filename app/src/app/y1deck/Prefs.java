@@ -28,13 +28,23 @@ public final class Prefs {
     public void keyNotation(int v) { sp.edit().putInt("keyNotation", v).apply(); }
     public int waveform() { return sp.getInt("waveform", WAVE_COLOUR); }
     public void waveform(int v) { sp.edit().putInt("waveform", v).apply(); }
-    public int timeMode() { return sp.getInt("timeMode", TIME_REMAINING); }
+    public int timeMode() { return sp.getInt("timeMode", TIME_ELAPSED); }
     public void timeMode(int v) { sp.edit().putInt("timeMode", v).apply(); }
     /** Where the playhead sits on the detail waveform, as a fraction of its width (CDJ: centre or left). */
     public static final float[] PLAYHEAD = { 0.5f, 0.25f };
     public static final String[] PLAYHEAD_LABELS = { "Centre", "Left" };
     public int playhead() { return Math.max(0, Math.min(PLAYHEAD.length - 1, sp.getInt("playhead", 0))); }
     public void playhead(int v) { sp.edit().putInt("playhead", v).apply(); }
+
+    /** Where a track starts when it loads (design/index.html: startPos). */
+    public static final int START_BEGINNING = 0, START_MEMORY = 1;
+    public static final String[] START_LABELS = { "Beginning", "First memory cue" };
+    public int startAt() { return Math.max(0, Math.min(START_LABELS.length - 1, sp.getInt("startAt", START_BEGINNING))); }
+    public void startAt(int v) { sp.edit().putInt("startAt", v).apply(); }
+
+    /** Beat Lanes timing shift in ms, set on its start screen. */
+    public int lanesOffset() { return Math.max(-200, Math.min(200, sp.getInt("lanesOffset", 0))); }
+    public void lanesOffset(int v) { sp.edit().putInt("lanesOffset", v).apply(); }
 
     public int zoom() { return Math.max(0, Math.min(ZOOM_BARS.length - 1, sp.getInt("zoom", 1))); }
     public void zoom(int v) { sp.edit().putInt("zoom", v).apply(); }

@@ -24,6 +24,9 @@ public final class SettingsScreen extends ListScreen {
         if (p.waveform() == Prefs.WAVE_3BAND) rows.add(new Row.Message("3-Band needs the .2EX files that rekordbox 6 and later put in the export. Tracks without them show RGB."));
         rows.add(new Row.Value("Playhead", () -> Prefs.PLAYHEAD_LABELS, p::playhead, p::playhead, null));
         rows.add(new Row.Value("Time", () -> new String[] { "Remaining", "Elapsed" }, p::timeMode, p::timeMode, null));
+        rows.add(new Row.Section("Playback"));
+        rows.add(new Row.Value("Start at", () -> Prefs.START_LABELS, p::startAt, p::startAt, null));
+        rows.add(new Row.Message("First memory cue starts each track there, like auto cue on a CDJ. Tracks without a memory cue start at the beginning."));
         rows.add(new Row.Section("Buttons"));
         rows.add(new Row.Value("Wheel click", () -> Prefs.CLICK_LABELS, p::wheelClick, v -> { p.wheelClick(v); deck.host.previewClick(); }, null));
         if (p.wheelClick() == Prefs.CLICK_SOUND) {

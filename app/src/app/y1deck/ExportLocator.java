@@ -36,8 +36,8 @@ final class ExportLocator {
 
     /** Identifies one export: changes whenever rekordbox writes a new one. */
     static String stamp(File root) {
-        File db = ExportReader.databaseIn(root);
-        return db.length() + ":" + db.lastModified();
+        File db = ExportReader.databaseIn(root), ext = new File(root, "PIONEER/rekordbox/exportExt.pdb");
+        return db.length() + ":" + db.lastModified() + ":" + ext.length() + ":" + ext.lastModified() + ":" + root.getPath();
     }
 
     private static void addPaths(Set<File> roots, String paths) {

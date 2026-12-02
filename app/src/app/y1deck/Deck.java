@@ -17,6 +17,7 @@ import app.y1deck.export.Library;
 import app.y1deck.export.Track;
 import app.y1deck.screens.HomeScreen;
 import app.y1deck.screens.NowPlayingScreen;
+import app.y1deck.tools.ToolSound;
 import app.y1deck.ui.Row;
 import app.y1deck.ui.Screen;
 import app.y1deck.ui.Ui;
@@ -47,6 +48,8 @@ public final class Deck {
     public final Prefs prefs;
     public final Edits edits;
     public final Filter filter = new Filter();
+    /** Sound for the tools (metronome, beatmatch); started and stopped by them. */
+    public final ToolSound sound = new ToolSound();
     final ArtCache art;
     private final DeckView view;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -89,6 +92,7 @@ public final class Deck {
 
     void setPlayer(PlayerService p) {
         player = p;
+        p.setStartPoint(this::findStart);
         if (library != null) p.setLibrary(library);
         redraw();
     }
@@ -115,6 +119,24 @@ public final class Deck {
     public boolean keyMixes(String key) {
         Track t = track();
         return t != null && Keys.compatible(Keys.code(key), Keys.code(t.key));
+    }
+
+    /** Where a track starts when it loads: 0, or its first memory cue (Settings, Start at; design/index.html: startPos). */
+    private void findStart(Track t, PlayerService.StartFound done) {
+        Library lib = library;
+        if (prefs.startAt() != Prefs.START_MEMORY || lib == null) { done.found(0); return; }
+        List<Cue> stored = edits.cues(t);
+        if (stored != null) { done.found(firstMemory(stored)); return; }
+        worker.execute(() -> {
+            int ms = firstMemory(Analysis.read(lib.resolve(t.analyzePath)).cues);
+            main.post(() -> done.found(ms));
+        });
+    }
+
+    private static int firstMemory(List<Cue> cues) {
+        int best = -1;
+        for (Cue c : cues) if (!c.hot() && (best < 0 || c.timeMs < best)) best = c.timeMs;
+        return Math.max(0, best);
     }
 
     /** The loaded track's analysis; EMPTY until read. Reading starts on first request. */
@@ -166,6 +188,8 @@ public final class Deck {
     public Screen top() { return stack.isEmpty() ? null : stack.get(stack.size() - 1); }
 
     public void push(Screen s) {
+        Screen was = top();
+        if (was != null) was.onHide();
         stack.add(s);
         s.onShow();
         view.transition(1);
@@ -173,7 +197,7 @@ public final class Deck {
 
     public void back() {
         if (stack.size() > 1) {
-            stack.remove(stack.size() - 1);
+            stack.remove(stack.size() - 1).onHide();
             top().onShow();
             view.transition(-1);
         } else if (track() != null) {
@@ -183,6 +207,7 @@ public final class Deck {
 
     public void home() {
         if (stack.size() <= 1) return;
+        top().onHide();
         while (stack.size() > 1) stack.remove(stack.size() - 1);
         top().onShow();
         view.transition(-1);
@@ -190,6 +215,8 @@ public final class Deck {
 
     /** Pops back to Now Playing, adding it if it is not on the stack. */
     public void returnToPlayer() {
+        Screen was = top();
+        if (was != null && !(was instanceof NowPlayingScreen)) was.onHide();
         while (stack.size() > 1 && !(top() instanceof NowPlayingScreen)) stack.remove(stack.size() - 1);
         if (!(top() instanceof NowPlayingScreen)) stack.add(new NowPlayingScreen(this));
         top().onShow();
@@ -244,6 +271,8 @@ public final class Deck {
 
     /** Centre acts on release: held alone it turns the screen off, held with Prev/Next or the wheel it zooms. */
     void centreDown() {
+        Screen s = top();
+        if (s != null && s.instantButtons()) { s.centre(); return; } // acts on press; no hold
         centreHeld = true;
         centreChord = false;
         main.postDelayed(centreHold, CENTRE_HOLD_MS);
@@ -260,6 +289,7 @@ public final class Deck {
     }
 
     void centreUp(boolean cancel) {
+        if (!centreHeld) return; // an instant press, already handled
         main.removeCallbacks(centreHold);
         boolean chord = centreChord;
         centreHeld = false;
@@ -341,5 +371,22 @@ public final class Deck {
         }
     }
 
-    void shutdown() { worker.shutdownNow(); }
+    void shutdown() {
+        worker.shutdownNow();
+        sound.stop();
+    }
+
+    private long inputAt;
+
+    /** The time of the key or wheel event being handled (its own timestamp, uptime ms). */
+    void input(long eventTime) { inputAt = eventTime; }
+
+    /** When the button being handled was pressed, from the event itself, not when the app got to it. */
+    public long inputTime() { return inputAt == 0 ? SystemClock.uptimeMillis() : inputAt; }
+
+    /** How long ago that was, 0–250 ms: what a busy main thread added before the press was handled. */
+    public int inputLagMs() { return (int) Math.max(0, Math.min(250, SystemClock.uptimeMillis() - inputTime())); }
+
+    /** Whether Prev and Next should act on press on the screen showing now. */
+    boolean instantButtons() { Screen s = top(); return s != null && s.instantButtons(); }
 }

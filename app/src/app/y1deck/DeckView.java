@@ -24,7 +24,9 @@ final class DeckView extends View {
     private Ui ui;
     private long transitionStart;
     private int transitionDir;
-    private int battery = -1;
+    private int battery = -1, batteryShown = -2;
+    private long clockMinute = -1;
+    private String clockText = "", batteryText = "";
     private long batteryRead;
 
     DeckView(Context context) {
@@ -91,11 +93,16 @@ final class DeckView extends View {
         ui.rect(c, 0, bar - 1, w, bar, Ui.RULE);
         // right to left: clock, battery, play state (design/index.html: renderStatus)
         float base = ui.baseline(0, bar, 15), x = w - ui.px(10);
-        Calendar cal = Calendar.getInstance();
-        String clock = String.format(java.util.Locale.ROOT, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE));
-        x -= ui.text(c, clock, x, base, 15, Ui.FG, true, 0, 1) + ui.px(10);
+        long minute = System.currentTimeMillis() / 60000; // time zones are whole minutes, so minutes turn over together
+        if (minute != clockMinute) { // made once a minute, not every frame
+            clockMinute = minute;
+            Calendar cal = Calendar.getInstance();
+            clockText = String.format(java.util.Locale.ROOT, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE));
+        }
+        x -= ui.text(c, clockText, x, base, 15, Ui.FG, true, 0, 1) + ui.px(10);
         int pct = battery();
-        x -= ui.text(c, pct < 0 ? "" : pct + "%", x, base, 15, Ui.DIM, false, 0, 1) + ui.px(6);
+        if (pct != batteryShown) { batteryShown = pct; batteryText = pct < 0 ? "" : pct + "%"; }
+        x -= ui.text(c, batteryText, x, base, 15, Ui.DIM, false, 0, 1) + ui.px(6);
         ui.battery(c, x - ui.px(21), (bar - ui.px(10)) / 2, Math.max(0, pct), Ui.DIM);
         x -= ui.px(21 + 9);
         if (deck.track() != null) {

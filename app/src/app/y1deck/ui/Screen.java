@@ -16,6 +16,16 @@ public abstract class Screen {
     /** Called each time the screen comes to the top, including on the way back. */
     public void onShow() {}
 
+    /** Called when another screen covers this one or it is closed (stop sounds here). Mock: VIEWS[type].leave. */
+    public void onHide() {}
+
+    /**
+     * True when Centre, Prev and Next should act the moment they are pressed, not on release,
+     * for screens that time presses (taps, the rhythm game). Holding Centre then does not turn
+     * the screen off. Mock: VIEWS[type].instant.
+     */
+    public boolean instantButtons() { return false; }
+
     public abstract void draw(Canvas c, Ui ui, float top, float width, float height);
 
     /** One wheel step. Returns false when nothing could move (an end), so the wheel stays silent. */

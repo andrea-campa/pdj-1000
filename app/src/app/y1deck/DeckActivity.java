@@ -23,6 +23,7 @@ import java.util.EnumMap;
 import java.util.Map;
 
 import app.y1deck.export.ExportReader;
+import app.y1deck.export.IndexCache;
 import app.y1deck.export.Library;
 import app.y1deck.screens.ButtonSetupScreen;
 import app.y1deck.screens.MessageScreen;
@@ -83,6 +84,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
 
     @Override protected void onPause() {
         main.removeCallbacks(minuteTick);
+        deck.edits.flush();
         super.onPause();
     }
 
@@ -106,14 +108,21 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         final String stamp = ExportLocator.stamp(root);
         if (stamp.equals(loadedStamp)) return;
         final boolean first = loadedStamp == null;
+        final File index = new File(getCacheDir(), "index.bin");
+        final boolean saved = IndexCache.matches(index, stamp); // reads only the header
         loading = true;
-        if (first) deck.reset(new MessageScreen(deck, MessageScreen.LOADING, null));
-        else deck.toast("New export found. Reading it.");
+        if (first && !saved) deck.reset(new MessageScreen(deck, MessageScreen.LOADING, null));
+        else if (!first) deck.toast("New export found. Reading it.");
         new Thread(() -> {
             Library lib = null;
             String error = null;
             try {
-                lib = ExportReader.read(root);
+                // the saved index when it is for this export; else read the export and save one
+                lib = saved ? IndexCache.read(index, stamp, root) : null;
+                if (lib == null) {
+                    lib = ExportReader.read(root);
+                    IndexCache.write(index, stamp, lib); // before edits are applied on the main thread
+                }
             } catch (Exception | OutOfMemoryError e) {
                 error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             }
@@ -240,12 +249,15 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         }
         Button b = deck.prefs.button(code);
         if (b == null) return super.dispatchKeyEvent(e);
+        deck.input(e.getEventTime());
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
         if (b.wheel()) {
             if (down) deck.wheel(b == Button.WHEEL_CW ? 1 : -1);
         } else if (b == Button.CENTRE) {
             if (first) deck.centreDown();
             else if (!down) deck.centreUp(false);
+        } else if (b.holdable() && b != Button.MENU && deck.instantButtons()) {
+            if (first) deck.press(b, false); // a tool that times presses: act now, no hold
         } else if (b.holdable()) {
             if (first) startHold(b);
             else if (!down) endHold(b);
@@ -282,6 +294,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
                 int code = v < 0 ? Button.SCROLL_DOWN : Button.SCROLL_UP;
                 if (setup != null && deck.top() == setup) { setup.learn(code); return true; }
                 Button b = deck.prefs.button(code);
+                deck.input(e.getEventTime());
                 if (b != null && b.wheel()) { deck.wheel(b == Button.WHEEL_CW ? 1 : -1); return true; }
             }
         }

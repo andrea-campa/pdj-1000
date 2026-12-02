@@ -11,11 +11,11 @@ import android.media.AudioTrack;
  * The web mock (design/index.html, CLICK_SOUNDS and clickSamples) has the same table
  * and the same formula. Change both together.
  */
-final class ClickSound {
+public final class ClickSound {
     static final int RATE = 44100;
 
     /** Names in the order of the Click sound setting. */
-    static final String[] NAMES = { "Thock", "Click", "Clack", "Wood", "Pop" };
+    public static final String[] NAMES = { "Thock", "Click", "Clack", "Wood", "Pop" };
 
     /**
      * One row per sound: seconds, body start Hz, body end Hz, sweep time, body decay,
@@ -71,7 +71,7 @@ final class ClickSound {
      * Samples in -1..1, peak 0.9: a sine body gliding from the start to the end pitch,
      * a knock (a second, short sine), and a tap of low-passed noise at the front.
      */
-    static float[] samples(int which) {
+    public static float[] samples(int which) {
         double[] r = RECIPES[which];
         int n = (int) Math.round(RATE * r[0]);
         float[] out = new float[n];

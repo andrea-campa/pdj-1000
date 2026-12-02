@@ -29,6 +29,15 @@ public final class NowPlayingScreen extends Screen {
     private Bitmap overview, overviewGrey;
     private String overviewKey;
     private final Rect src = new Rect(), dst = new Rect();
+    // Text kept between frames, so drawing at 30 fps makes no garbage: on Android 4.2 the
+    // collector's pauses would show as hitches in the waveform.
+    private Analysis barsFor;
+    private int[] barOf;
+    private int barBeat = -2;
+    private String barText;
+    private Track infoFor;
+    private int infoNotation = -1, infoTags, timeKey = Integer.MIN_VALUE;
+    private String infoBpm, infoKey, infoTagText, timeText;
 
     public NowPlayingScreen(Deck deck) { super(deck); }
 
@@ -72,16 +81,24 @@ public final class NowPlayingScreen extends Screen {
      * "BAR 12.3": the bar and beat the playhead is in, counting downbeats from the grid,
      * or null without a grid. Same label as barCounter() in design/index.html.
      */
-    private static String barCounter(Analysis a, int pos) {
+    private String barCounter(Analysis a, int pos) {
         int[] g = a.beatMs;
         if (g.length == 0) return null;
-        int bar = 0, i = -1;
-        while (i + 1 < g.length && g[i + 1] <= pos + 20) { // 20 ms so a seek onto a beat reads that beat
-            i++;
-            if (a.beatInBar[i] == 1 || bar == 0) bar++;
+        if (barsFor != a) { // bar numbers counted once per track, not every frame
+            barsFor = a;
+            barOf = new int[g.length];
+            int bar = 0;
+            for (int i = 0; i < g.length; i++) { if (a.beatInBar[i] == 1 || bar == 0) bar++; barOf[i] = bar; }
+            barBeat = -2;
         }
-        if (i < 0) return "BAR 1.1";
-        return "BAR " + bar + "." + Math.max(1, (int) a.beatInBar[i]);
+        int lo = 0, hi = g.length;
+        while (lo < hi) { int m = (lo + hi) >>> 1; if (g[m] <= pos + 20) lo = m + 1; else hi = m; } // 20 ms so a seek onto a beat reads that beat
+        int i = lo - 1;
+        if (i != barBeat) {
+            barBeat = i;
+            barText = i < 0 ? "BAR 1.1" : "BAR " + barOf[i] + "." + Math.max(1, (int) a.beatInBar[i]);
+        }
+        return barText;
     }
 
     private static int nearestBeat(int[] beats, int ms) {
@@ -178,7 +195,9 @@ public final class NowPlayingScreen extends Screen {
             float x = left + (grid[i] - t0) / msPerPx;
             ui.rect(c, x, waveTop, x + Math.max(1, ui.px(1)), top + h, down ? 0xBFFF483C : 0x29FFFFFF);
         }
-        for (Cue cue : deck.cues()) {
+        List<Cue> cueList = deck.cues();
+        for (int ci = 0; ci < cueList.size(); ci++) { // index loop: no iterator per frame
+            Cue cue = cueList.get(ci);
             if (cue.timeMs < t0 - 2000 || cue.timeMs > t0 + win + 1000) continue;
             float x = left + (cue.timeMs - t0) / msPerPx;
             cueMark(c, ui, cue, x, waveTop, top + h, cue.hot() ? top : top + h - ui.px(FLAG) - 1);
@@ -241,12 +260,22 @@ public final class NowPlayingScreen extends Screen {
         ui.rect(c, 0, top, w, top + 1, Ui.RULE);
         ui.rect(c, 0, top + hh - 1, w, top + hh, Ui.RULE);
         float label = top + ui.px(18), value = top + ui.px(47), right = w - ui.px(16);
-        String key = deck.keyLabel(t.key);
+        int notation = deck.prefs.keyNotation(), tagsHash = 1;
+        for (int i = 0; i < t.tags.size(); i++) tagsHash = 31 * tagsHash + System.identityHashCode(t.tags.get(i));
+        if (t != infoFor || notation != infoNotation || tagsHash != infoTags) {
+            infoFor = t;
+            infoNotation = notation;
+            infoTags = tagsHash;
+            infoKey = deck.keyLabel(t.key);
+            infoBpm = String.format(java.util.Locale.ROOT, "%.1f", t.bpm());
+            infoTagText = TrackInfoScreen.tagNames(t);
+        }
+        String key = infoKey;
         float keyW = Math.max(ui.measure("KEY", 13, true), ui.measure(key, 28, true));
         ui.text(c, "KEY", right - keyW, label, 13, Ui.FAINT, true, 0, -1);
         ui.text(c, key, right - keyW, value, 28, Ui.FG, true, 0, -1);
         right -= keyW + ui.px(16);
-        String bpm = String.format(java.util.Locale.ROOT, "%.1f", t.bpm());
+        String bpm = infoBpm;
         float bpmW = Math.max(ui.measure("BPM", 13, true), ui.measure(bpm, 28, true));
         ui.text(c, "BPM", right - bpmW, label, 13, Ui.FAINT, true, 0, -1);
         ui.text(c, bpm, right - bpmW, value, 28, Ui.FG, true, 0, -1);
@@ -255,10 +284,12 @@ public final class NowPlayingScreen extends Screen {
         boolean remain = deck.prefs.timeMode() == Prefs.TIME_REMAINING;
         float x = ui.px(14);
         ui.text(c, remain ? "REMAIN" : "ELAPSED", x, label, 13, Ui.FAINT, true, 0, -1);
-        ui.text(c, remain ? "-" + Ui.time(dur - pos, true) : Ui.time(pos, true), x, value, 34, Ui.FG, true, 0, -1);
+        int shown = (remain ? dur - pos : pos) / 100, key2 = remain ? -1 - shown : shown;
+        if (key2 != timeKey) { timeKey = key2; timeText = remain ? "-" + Ui.time(dur - pos, true) : Ui.time(pos, true); }
+        ui.text(c, timeText, x, value, 34, Ui.FG, true, 0, -1);
         x += ui.px(134);
         ui.text(c, "MY TAG", x, label, 13, Ui.FAINT, true, 0, -1);
-        String tags = TrackInfoScreen.tagNames(t);
+        String tags = infoTagText;
         ui.text(c, tags, x, value - ui.px(3), 19, t.tags.isEmpty() ? Ui.DIM : Ui.FG, true, right - x, -1);
     }
 
@@ -282,7 +313,9 @@ public final class NowPlayingScreen extends Screen {
             float x = left + ow * (m * 60000f / dur);
             ui.rect(c, x, tickY + ui.px(1), x + Math.max(1, ui.px(1)), tickY + ui.px(4), 0x66FFFFFF);
         }
-        for (Cue cue : deck.cues()) {
+        List<Cue> cueList = deck.cues();
+        for (int ci = 0; ci < cueList.size(); ci++) { // index loop: no iterator per frame
+            Cue cue = cueList.get(ci);
             float x = left + ow * (cue.timeMs / (float) dur);
             if (cue.hot()) {
                 float s = ui.px(FLAG), fx = Math.max(left, Math.min(left + ow - s, x - s / 2));

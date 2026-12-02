@@ -85,11 +85,30 @@ public final class Ui {
     public float text(Canvas c, CharSequence s, float x, float baseline, float sizeRef, int color, boolean isBold, float maxWidth, int align) {
         if (s == null || s.length() == 0) return 0;
         TextPaint p = paint(sizeRef, isBold, color);
-        CharSequence fitted = maxWidth > 0 ? TextUtils.ellipsize(s, p, maxWidth, TextUtils.TruncateAt.END) : s;
-        float w = p.measureText(fitted, 0, fitted.length());
+        float w = p.measureText(s, 0, s.length());
+        CharSequence fitted = s;
+        if (maxWidth > 0 && w > maxWidth) {
+            fitted = fitted(s, p, sizeRef, isBold, maxWidth);
+            w = p.measureText(fitted, 0, fitted.length());
+        }
         float left = align < 0 ? x : align == 0 ? x - w / 2 : x - w;
         c.drawText(fitted, 0, fitted.length(), left, baseline, p);
         return w;
+    }
+
+    // Shortened text is remembered, so a long title drawn every frame is cut only once.
+    private static final int FIT_SLOTS = 16;
+    private final CharSequence[] fitIn = new CharSequence[FIT_SLOTS], fitOut = new CharSequence[FIT_SLOTS];
+    private final float[] fitKey = new float[FIT_SLOTS];
+    private int fitNext;
+
+    private CharSequence fitted(CharSequence s, TextPaint p, float sizeRef, boolean bold, float maxWidth) {
+        float key = maxWidth * 1000 + sizeRef * 2 + (bold ? 1 : 0);
+        for (int i = 0; i < FIT_SLOTS; i++) if (fitIn[i] == s && fitKey[i] == key) return fitOut[i];
+        CharSequence out = TextUtils.ellipsize(s, p, maxWidth, TextUtils.TruncateAt.END);
+        fitIn[fitNext] = s; fitKey[fitNext] = key; fitOut[fitNext] = out;
+        fitNext = (fitNext + 1) % FIT_SLOTS;
+        return out;
     }
 
     /** Wrapped text; draw it with {@link #draw(Canvas, StaticLayout, float, float)}. */
@@ -128,6 +147,10 @@ public final class Ui {
             case "gear": line(2, 4, 14, 4); line(2, 8, 14, 8); line(2, 12, 14, 12);
                 path.addCircle(5, 4, 1.6f, Path.Direction.CW); path.addCircle(10.5f, 8, 1.6f, Path.Direction.CW); path.addCircle(7, 12, 1.6f, Path.Direction.CW); break;
             case "folder": path.moveTo(2, 4); path.lineTo(6, 4); path.lineTo(7.5f, 5.5f); path.lineTo(14, 5.5f); path.lineTo(14, 13); path.lineTo(2, 13); path.close(); break;
+            case "tools": path.addRect(2.5f, 2.5f, 7, 7, Path.Direction.CW); path.addRect(9, 2.5f, 13.5f, 7, Path.Direction.CW);
+                path.addRect(2.5f, 9, 7, 13.5f, Path.Direction.CW); path.addRect(9, 9, 13.5f, 13.5f, Path.Direction.CW); break;
+            case "games": path.addRoundRect(new android.graphics.RectF(1.5f, 4.5f, 14.5f, 11.5f), 3, 3, Path.Direction.CW);
+                line(4.5f, 8, 7, 8); line(5.75f, 6.75f, 5.75f, 9.25f); path.addCircle(11, 7, 0.6f, Path.Direction.CW); path.addCircle(12, 9, 0.6f, Path.Direction.CW); break;
             case "chev": path.moveTo(6, 3); path.lineTo(11, 8); path.lineTo(6, 13); break;
             case "check": path.moveTo(3.5f, 8.5f); path.lineTo(6.5f, 11.5f); path.lineTo(12.5f, 4.5f); break;
             case "usb": line(8, 1.5f, 8, 11.5f); path.moveTo(5, 4.5f); path.lineTo(8, 1.5f); path.lineTo(11, 4.5f);
