@@ -89,7 +89,11 @@ final class DeckView extends View {
     private void drawStatus(Canvas c, Screen s, float w, float bar) {
         ui.rect(c, 0, 0, w, bar, Ui.BAR);
         ui.rect(c, 0, bar - 1, w, bar, Ui.RULE);
+        // right to left: clock, battery, play state (design/index.html: renderStatus)
         float base = ui.baseline(0, bar, 15), x = w - ui.px(10);
+        Calendar cal = Calendar.getInstance();
+        String clock = String.format(java.util.Locale.ROOT, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE));
+        x -= ui.text(c, clock, x, base, 15, Ui.FG, true, 0, 1) + ui.px(10);
         int pct = battery();
         x -= ui.text(c, pct < 0 ? "" : pct + "%", x, base, 15, Ui.DIM, false, 0, 1) + ui.px(6);
         ui.battery(c, x - ui.px(21), (bar - ui.px(10)) / 2, Math.max(0, pct), Ui.DIM);
@@ -98,9 +102,6 @@ final class DeckView extends View {
             ui.transport(c, deck.playing(), x - ui.px(10), (bar - ui.px(11)) / 2, 11, Ui.DIM);
             x -= ui.px(10 + 10);
         }
-        Calendar cal = Calendar.getInstance();
-        String clock = String.format(java.util.Locale.ROOT, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE));
-        x -= ui.text(c, clock, x, base, 15, Ui.FG, true, 0, 1) + ui.px(10);
         ui.text(c, s.title(), ui.px(14), ui.baseline(0, bar, 18), 18, Ui.FG, true, x - ui.px(14), -1);
     }
 

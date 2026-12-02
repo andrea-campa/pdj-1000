@@ -56,6 +56,15 @@ public final class Prefs {
     public int wheelClick() { return sp.getInt("wheelClick", CLICK_LIGHT); }
     public void wheelClick(int v) { sp.edit().putInt("wheelClick", v).apply(); }
 
+    /** Which click sound (index into ClickSound.NAMES) and how loud, for the Sound setting. */
+    public static final String[] CLICK_SOUNDS = ClickSound.NAMES;
+    public static final String[] VOLUME_LABELS = { "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" };
+    public int clickSound() { return Math.max(0, Math.min(ClickSound.NAMES.length - 1, sp.getInt("clickSound", 0))); }
+    public void clickSound(int v) { sp.edit().putInt("clickSound", v).apply(); }
+    public int clickVolume() { return Math.max(0, Math.min(VOLUME_LABELS.length - 1, sp.getInt("clickVolume", 5))); }
+    public void clickVolume(int v) { sp.edit().putInt("clickVolume", v).apply(); }
+    public float clickLevel() { return (clickVolume() + 1) / 10f; }
+
     /** The button a key code means, or null. */
     public Button button(int keyCode) {
         for (Map.Entry<Button, int[]> e : keys.entrySet()) for (int k : e.getValue()) if (k == keyCode) return e.getKey();

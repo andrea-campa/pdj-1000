@@ -34,6 +34,8 @@ public final class Deck {
         String exportPath();
         /** Click or vibration for one wheel step, as set in Settings. */
         void tick();
+        /** Plays the click as now set, cutting off any click still sounding (Settings preview). */
+        void previewClick();
         /** Turns the screen off; music keeps playing and any button turns it back on. */
         void screenOff();
     }
@@ -232,9 +234,12 @@ public final class Deck {
     void wheel(int dir) {
         Screen s = top();
         if (s == null) return;
-        host.tick();
-        if (centreHeld && s.zoomable()) { chord(); s.zoom(dir); return; }
-        s.wheel(dir);
+        // click only when something moved: at the end of a list or a setting the wheel goes quiet.
+        // Scrubbing and zooming on the player make no click, as on an iPod (design/index.html: wheel)
+        boolean moved;
+        if (centreHeld && s.zoomable()) { chord(); moved = s.zoom(dir); }
+        else moved = s.wheel(dir);
+        if (moved && !onPlayer()) host.tick();
     }
 
     /** Centre acts on release: held alone it turns the screen off, held with Prev/Next or the wheel it zooms. */
@@ -293,16 +298,24 @@ public final class Deck {
         toast("Playing from " + from);
     }
 
+    /** The player already shows play state, cue, track and zoom, so button presses there make no popup. */
+    private boolean onPlayer() { return top() instanceof NowPlayingScreen; }
+
+    /** A popup for a transport button, left out on the player screen (design/index.html: transportToast). */
+    public void transportToast(String text, String chip, int chipColor) {
+        if (!onPlayer()) toast(text, chip, chipColor);
+    }
+
     public void playPause() {
         if (player == null || player.track() == null) { toast("Pick a track to play"); return; }
         player.toggle();
-        toast(player.playing() ? "Playing" : "Paused");
+        transportToast(player.playing() ? "Playing" : "Paused", null, 0);
     }
 
     public void trackSkip(int dir) {
         if (player == null || player.track() == null) return;
-        if (player.skip(dir)) toast((dir > 0 ? "Next: " : "Previous: ") + player.track().title);
-        else toast(dir > 0 ? "End of the list" : "Start of the list");
+        if (player.skip(dir)) transportToast((dir > 0 ? "Next: " : "Previous: ") + player.track().title, null, 0);
+        else transportToast(dir > 0 ? "End of the list" : "Start of the list", null, 0);
     }
 
     /** Jumps to the previous or next cue (hot or memory). Prev within 0.6 s of a cue goes to the one before. */
@@ -318,13 +331,13 @@ public final class Deck {
         }
         if (target != null) {
             player.seek(target.timeMs);
-            toast((target.hot() ? (target.name.isEmpty() ? "Hot cue " + target.letter() : target.name) : "Memory cue") + " · " + Ui.time(target.timeMs, false),
+            transportToast((target.hot() ? (target.name.isEmpty() ? "Hot cue " + target.letter() : target.name) : "Memory cue") + " · " + Ui.time(target.timeMs, false),
                     target.letter(), target.color);
         } else if (dir < 0) {
             player.seek(0);
-            toast("Track start");
+            transportToast("Track start", null, 0);
         } else {
-            toast("No more cues in this track");
+            transportToast("No more cues in this track", null, 0);
         }
     }
 

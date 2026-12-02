@@ -90,6 +90,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         if (player != null) player.setListener(null);
         unbindService(connection);
         deck.shutdown();
+        clicks.release();
         super.onDestroy();
     }
 
@@ -146,6 +147,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
     // ------------------------------------------------------------------ click and screen off
 
     private static final long[] VIBRATION_MS = { 0, 0, 10, 25 };
+    private final ClickSound clicks = new ClickSound(); // a sound is made on first use only
     private long lastTick;
     private boolean blank;
     private int swallowUp = -1;
@@ -156,11 +158,18 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         if (mode == Prefs.CLICK_OFF || now - lastTick < 30) return; // fast spins stay quiet
         lastTick = now;
         if (mode == Prefs.CLICK_SOUND) {
-            ((AudioManager) getSystemService(AUDIO_SERVICE)).playSoundEffect(AudioManager.FX_KEY_CLICK, 0.5f);
+            if (!clicks.play(deck.prefs.clickSound(), deck.prefs.clickLevel()))
+                ((AudioManager) getSystemService(AUDIO_SERVICE)).playSoundEffect(AudioManager.FX_KEY_CLICK, 0.5f);
         } else {
             Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
             if (v != null && v.hasVibrator()) v.vibrate(VIBRATION_MS[mode]);
         }
+    }
+
+    /** Not throttled; ClickSound.play stops the click still sounding, so the old and new never overlap. */
+    @Override public void previewClick() {
+        lastTick = 0;
+        tick();
     }
 
     /**

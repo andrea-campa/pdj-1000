@@ -38,10 +38,11 @@ public final class NowPlayingScreen extends Screen {
     @Override public long frameMs() { return 33; }
     @Override public boolean zoomable() { return true; }
 
-    @Override public void zoom(int dirIn) {
+    @Override public boolean zoom(int dirIn) {
         int z = Math.max(0, Math.min(Prefs.ZOOM_BARS.length - 1, deck.prefs.zoom() - dirIn));
+        if (z == deck.prefs.zoom()) return false;
         deck.prefs.zoom(z);
-        deck.toast("Zoom: " + Prefs.ZOOM_BARS[z] + " bars");
+        return true;
     }
 
     @Override public void centre() {
@@ -50,18 +51,37 @@ public final class NowPlayingScreen extends Screen {
     }
 
     /** The wheel scrubs by beats on the beat grid; spinning fast moves by bars. */
-    @Override public void wheel(int dir) {
+    @Override public boolean wheel(int dir) {
         Track t = deck.track();
-        if (t == null) return;
+        if (t == null) return false;
         int step = deck.accel() > 1 ? 4 : 1, pos = deck.positionMs();
         Analysis a = deck.analysis();
         if (a.beatMs.length == 0) {
-            deck.player().seek(pos + dir * step * 500);
-            return;
+            int to = Math.max(0, Math.min(deck.player().durationMs() - 50, pos + dir * step * 500));
+            if (to == pos) return false;
+            deck.player().seek(to);
+            return true;
         }
         int i = Math.max(0, Math.min(a.beatMs.length - 1, nearestBeat(a.beatMs, pos) + dir * step));
-        deck.player().seek(a.beatMs[i]);
-        deck.toast("Bar " + (i / 4 + 1) + "." + Math.max(1, a.beatInBar[i]));
+        if (Math.abs(a.beatMs[i] - pos) < 5) return false; // first or last beat already
+        deck.player().seek(a.beatMs[i]); // the bar counter on the waveform shows where it landed
+        return true;
+    }
+
+    /**
+     * "BAR 12.3": the bar and beat the playhead is in, counting downbeats from the grid,
+     * or null without a grid. Same label as barCounter() in design/index.html.
+     */
+    private static String barCounter(Analysis a, int pos) {
+        int[] g = a.beatMs;
+        if (g.length == 0) return null;
+        int bar = 0, i = -1;
+        while (i + 1 < g.length && g[i + 1] <= pos + 20) { // 20 ms so a seek onto a beat reads that beat
+            i++;
+            if (a.beatInBar[i] == 1 || bar == 0) bar++;
+        }
+        if (i < 0) return "BAR 1.1";
+        return "BAR " + bar + "." + Math.max(1, (int) a.beatInBar[i]);
     }
 
     private static int nearestBeat(int[] beats, int ms) {
@@ -164,6 +184,8 @@ public final class NowPlayingScreen extends Screen {
             cueMark(c, ui, cue, x, waveTop, top + h, cue.hot() ? top : top + h - ui.px(FLAG) - 1);
         }
         ui.text(c, bars + " BARS", left + w - ui.px(6), top + h - ui.px(5), 12, 0x8CFFFFFF, true, 0, 1);
+        String counter = barCounter(a, pos);
+        if (counter != null) ui.text(c, counter, left + ui.px(6), top + h - ui.px(5), 12, 0x8CFFFFFF, true, 0, -1);
         float px = left + w * at;
         ui.rect(c, px - ui.px(1), top, px + ui.px(1), top + h, Ui.FG);
     }

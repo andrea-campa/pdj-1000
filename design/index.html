@@ -50,7 +50,7 @@ body{font-family:var(--font-text);font-size:15px;line-height:1.5;
 .status .st-title{flex:1;min-width:0;font-size:18px;font-weight:600;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status .st-ic{display:flex;align-items:center;gap:7px;color:var(--s-dim);font-size:15px;font-weight:500}
 .status svg{display:block}
-.st-clock{color:var(--s-fg);font-weight:600;margin-right:4px}
+.st-clock{color:var(--s-fg);font-weight:600;margin-left:3px}
 .body{position:absolute;inset:30px 0 0 0}
 .body.in-push{animation:inPush .16s ease-out}.body.in-back{animation:inBack .16s ease-out}
 @keyframes inPush{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}
@@ -130,6 +130,7 @@ body{font-family:var(--font-text);font-size:15px;line-height:1.5;
 .np-sub{font-size:18px;font-weight:500;color:var(--s-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-detail{position:relative;background:var(--wave-bg)}
 .np-detail canvas,.np-over canvas{display:block}
+.screen.off::after{content:"";position:absolute;inset:0;background:#000;z-index:50}
 .ph{position:absolute;left:239px;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.45)}
 .ph::before{content:"";position:absolute;left:-4px;top:0;border:5px solid transparent;border-top-color:#fff}
 .np-info{display:flex;align-items:center;gap:16px;padding:0 16px 0 14px;border-block:1px solid var(--rule);background:var(--head)}
@@ -212,6 +213,7 @@ kbd{font:600 12px/1 var(--font-ui);padding:3px 6px;border-radius:2px;background:
         <dt>Menu</dt><dd><kbd>Esc</kbd> goes back. On Home it returns to the player. Hold it to go home.</dd>
         <dt>Prev · Next</dt><dd><kbd>←</kbd><kbd>→</kbd> jump to the previous or next cue. Hold to change track.</dd>
         <dt>Play/Pause</dt><dd><kbd>Space</kbd></dd>
+        <dt>Screen off</dt><dd>Hold <kbd>Enter</kbd> (Centre) for a moment. Any button turns it back on.</dd>
         <dt>Zoom</dt><dd>On Now Playing, hold <kbd>Enter</kbd> and press <kbd>←</kbd><kbd>→</kbd> or <kbd>↑</kbd><kbd>↓</kbd>. With the mouse, hold the centre button and scroll.</dd>
       </dl>
       <p class="hint">Click the player once so it gets your keys. Prev, Next and Play/Pause work the same on every screen.</p>
@@ -234,6 +236,7 @@ kbd{font:600 12px/1 var(--font-ui);padding:3px 6px;border-radius:2px;background:
         <li>Prev/Next: jump between cues. Hold: change track.</li>
         <li>Menu on Home: back to the player.</li>
         <li>Reads export.pdb, exportExt.pdb and ANLZ files on the player. Nothing runs on the Mac.</li>
+        <li>This mock and the app change together: anything changed here goes into the app in the same commit, and the other way round.</li>
       </ul>
     </section>
 
@@ -396,9 +399,9 @@ function aggMean(w, ia, ib) {
 }
 // one place decides how a column looks in each waveform style
 function layers(mode, l, m, h) {
-  if (mode === 1) return [[l, '#2F6CF6'], [m * .8, '#E6A23C'], [h * .55, '#EEF1F5']];
+  if (mode === 2) return [[l, '#2053D9'], [m * .8, '#F2AA3C'], [h * .55, '#FFFFFF']];
   const a = Math.max(l, m * .8, h * .6);
-  if (mode === 2) { const w = Math.round(h * 110); return [[a, `rgb(${40 + w},${110 + w},235)`]]; }
+  if (mode === 1) { const w = Math.round(h * 110); return [[a, `rgb(${40 + w},${110 + w},235)`]]; }
   const mx = Math.max(l, m, h) || 1;
   return [[a, `rgb(${Math.round(70 + 185 * l / mx)},${Math.round(50 + 170 * m / mx)},${Math.round(60 + 195 * h / mx)})`]];
 }
@@ -431,10 +434,13 @@ function drawCueMark(ctx, x, c, top, bottom, flagY) {
 }
 const ZOOM_BARS = [2, 4, 8, 16, 32];
 const detailWindow = tr => ZOOM_BARS[state.zoom] * 4 * tr.beat;
+// where the playhead sits on the detail waveform, as on a CDJ: centre or a quarter from the left
+const PLAYHEAD = [.5, .25];
 function drawDetail(c, tr, pos) {
-  const win = detailWindow(tr), { ctx, w, h } = c, W = wave(tr), pps = w / win, t0 = pos - win / 2, top = 15, mid = top + (h - top) / 2, half = (h - top) / 2 - 3;
+  const win = detailWindow(tr), { ctx, w, h } = c, W = wave(tr), pps = w / win, at = PLAYHEAD[state.settings.playhead], t0 = pos - win * at, top = 15, mid = top + (h - top) / 2, half = (h - top) / 2 - 3;
   const showBeats = ZOOM_BARS[state.zoom] <= 8;
   ctx.clearRect(0, 0, w, h);
+  const ph = document.querySelector('.np-detail .ph'); if (ph) ph.style.left = `${Math.round(w * at) - 1}px`;
   ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fillRect(0, mid, w, 1);
   for (let x = 0; x < w; x++) {
     const ta = t0 + x / pps, ia = Math.floor(ta * RATE), ib = Math.floor((ta + 1 / pps) * RATE);
@@ -455,6 +461,7 @@ function drawDetail(c, tr, pos) {
   }
   ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = CANVAS_FONT; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
   ctx.fillText(`${ZOOM_BARS[state.zoom]} BARS`, w - 6, h - 5);
+  ctx.textAlign = 'left'; ctx.fillText(barCounter(tr, pos), 6, h - 5);
 }
 const overviewCache = new Map();
 function overviewBase(tr, w, h, dpr, grey = false) {
@@ -498,7 +505,8 @@ const state = {
   playing: true,
   track: byId(6), pos: 98.4,
   queue: plTracks(PLAYLISTS[1]), qi: 0,
-  settings: { key: 0, wave: 0, time: 0 },
+  settings: { key: 0, wave: 0, playhead: 0, time: 0, click: 2, sound: 0, volume: 5 },
+  sort: { pl: 0, all: 0 }, // index into SORTS; 0 keeps the list's own order
   zoom: 1, // index into ZOOM_BARS: 4 bars
   filter: { bpm: 0, key: 0, rating: 0, color: 0, match: 0, tags: new Set([tagByName('Peak').id]) },
 };
@@ -537,6 +545,8 @@ const stars = r => `<span class="stars">${'★'.repeat(r)}<i>${'★'.repeat(5 - 
 // My Tags in category order (Situation, Components, Genre): most useful in a set first
 const tagNames = tr => [...TAG_CATS].reverse().flatMap(c => tr.tags.map(tagById).filter(t => t.cat === c.name).map(t => t.name));
 const chip = c => `<span class="chip" style="--c:${c.color}">${cueLetter(c)}</span>`;
+// "BAR 12.3": bar and beat at the playhead, shown on the detail waveform (app: NowPlayingScreen.barCounter)
+const barCounter = (tr, pos) => `BAR ${barsBeats((pos - tr.t0) / tr.beat + 4 + .02 / tr.beat)}`;
 const barsBeats = beats => { beats = Math.max(0, beats); return `${Math.floor(beats / 4)}.${Math.floor(beats % 4) + 1}`; };
 
 /* ================= filter (shared by My Tags and Filter) ================= */
@@ -574,7 +584,7 @@ const Row = {
     html: `${art(tr)}<div class="main"><div class="t1">${esc(tr.title)}${tr === state.track ? `<span class="playing-mark">${state.playing ? PLAY_SMALL : PAUSE_SMALL}</span>` : ''}</div><div class="t2">${inlineDot(tr.color)}${esc(tr.artist)}</div></div><div class="trk-meta"><span class="bpm">${tr.bpm}</span>${keyText(tr.key)}</div>` }),
   value: ({ label, opts, get, set, swatch }) => ({ sel: true, cls: 'row-value', editable: true,
     render: editing => { const o = opts(); return `<div class="main"><div class="t1">${esc(label)}</div></div><div class="val">${editing && get() > 0 ? '<span class="arr">‹</span>' : ''}${swatch && swatch(get()) ? `<span class="dot" style="--c:${swatch(get())}"></span>` : ''}<span>${esc(o[get()])}</span>${editing && get() < o.length - 1 ? '<span class="arr">›</span>' : ''}</div>`; },
-    step: dir => set(clamp(get() + dir, 0, opts().length - 1)) }),
+    step: dir => { const next = clamp(get() + dir, 0, opts().length - 1); if (next === get()) return false; set(next); return true; } }),
   toggle: ({ label, on, toggle }) => ({ sel: true, cls: 'row-toggle', select: toggle,
     html: `<div class="main"><div class="t1">${esc(label)}</div></div><span class="check${on ? ' on' : ''}">${on ? icon('check', 13, 2.2) : ''}</span>` }),
   action: ({ label, detail, run, disabled, danger }) => ({ sel: true, cls: `row-action${disabled ? ' disabled' : ''}${danger ? ' danger' : ''}`, select: run,
@@ -637,7 +647,7 @@ const VIEWS = {
   tracklist: { title: v => listOf(v).title, items: v => {
     const { title, tracks, order } = listOf(v);
     if (!tracks.length) return [Row.empty('This playlist is empty. Add tracks in rekordbox and export again.')];
-    return [Row.colhead(`${tracks.length} tracks · ${totalMin(tracks)} min · ${order}`, 'BPM · Key'), ...tracks.map(t => Row.track(t, tracks, title))];
+    return [sortRow(v), Row.colhead(`${tracks.length} tracks · ${totalMin(tracks)} min · ${order}`, 'BPM · Key'), ...tracks.map(t => Row.track(t, tracks, title))];
   } },
   tags: { title: () => 'My Tags', items: () => {
     const f = state.filter;
@@ -665,12 +675,27 @@ const VIEWS = {
     return [
       Row.sec('Display'),
       Row.value({ label: 'Key notation', opts: () => ['Camelot (8A)', 'Classic (Am)'], get: () => s.key, set: i => { s.key = i; } }),
-      Row.value({ label: 'Waveform', opts: () => ['RGB', '3-Band', 'Blue'], get: () => s.wave, set: i => { s.wave = i; } }),
+      Row.value({ label: 'Waveform', opts: () => ['RGB', 'Blue', '3-Band'], get: () => s.wave, set: i => { s.wave = i; } }),
+      ...(s.wave === 2 ? [Row.empty('3-Band needs the .2EX files that rekordbox 6 and later put in the export. Tracks without them show RGB.')] : []),
+      Row.value({ label: 'Playhead', opts: () => ['Centre', 'Left'], get: () => s.playhead, set: i => { s.playhead = i; } }),
       Row.value({ label: 'Time', opts: () => ['Remaining', 'Elapsed'], get: () => s.time, set: i => { s.time = i; } }),
+      Row.sec('Buttons'),
+      Row.value({ label: 'Wheel click', opts: () => CLICK_LABELS, get: () => s.click, set: i => { s.click = i; tick(true); } }),
+      ...(s.click === 1 ? [
+        Row.value({ label: 'Click sound', opts: () => CLICK_SOUNDS.map(c => c[0]), get: () => s.sound, set: i => { s.sound = i; tick(true); } }),
+        Row.value({ label: 'Click volume', opts: () => VOLUME_LABELS, get: () => s.volume, set: i => { s.volume = i; tick(true); } }),
+      ] : []),
+      Row.empty('Hold Centre to turn the screen off; music keeps playing. Any button turns it back on.'),
+      Row.nav({ label: 'Set up buttons', sub: 'Only if a button does the wrong thing', go: () => toast('Button setup runs on the player') }),
       Row.sec('Library'),
-      Row.field('Export', `rekordbox 7 · ${TRACKS.length} tracks · ${PLAYLISTS.filter(p => !p.folder).length} playlists`),
-      Row.field('Indexed', '2 Dec 2026, 10:42'),
-      Row.nav({ label: 'Re-read export', go: () => push('indexing') }),
+      Row.field('Export', '/storage/sdcard1'),
+      Row.field('Tracks', String(TRACKS.length)),
+      Row.action({ label: 'Read the export again', run: () => push('indexing') }),
+      Row.sec('Edits on this player'),
+      Row.field('Tracks', String(TRACKS.filter(t => t.edited).length)),
+      Row.empty('Rating, colour, comment, My Tags and cue changes are kept on the player. They are not written to the export, so rekordbox does not see them yet.'),
+      Row.sec('About'),
+      Row.field('Version', 'Y1 Deck 0.1'),
     ];
   } },
   info: { title: () => 'Track Info', items: v => {
@@ -711,28 +736,49 @@ const VIEWS = {
       : Row.action({ label: 'Delete cue', danger: true, run: () => { v.confirm = true; refresh(); } }));
     return rows;
   } },
-  text: { title: v => v.title, render: renderText, wheel: (v, dir) => { v.ci = (v.ci + dir * accel() + CHARS.length * 3) % CHARS.length; drawText(v); }, centre: v => typeChar(v, CHARS[v.ci]), press: textPress },
+  text: { title: v => v.title, render: renderText, wheel: (v, dir) => { v.ci = (v.ci + dir * accel() + CHARS.length * 3) % CHARS.length; drawText(v); return true; }, centre: v => typeChar(v, CHARS[v.ci]), press: textPress },
   nowplaying: { title: () => 'Now Playing', render: renderNP, wheel: scrub, centre: () => push('info', { track: state.track.id }) },
   indexing: { title: () => 'Re-reading export', render: renderIndexing, centre: () => {} },
   noexport: { title: () => 'Y1 Deck', render: renderNoExport, centre: () => {} },
 };
+// the sort orders your export switches on (rekordbox Preferences > Browse), in its order
+const SORTS = [
+  ['Default', null],
+  ['BPM', (a, b) => a.bpm - b.bpm],
+  ['Rating', (a, b) => b.rating - a.rating],
+  ['Title', (a, b) => a.title.localeCompare(b.title)],
+  ['Date added', (a, b) => b.added.localeCompare(a.added)],
+  ['Key', (a, b) => { const x = parseKey(a.key), y = parseKey(b.key); return x.n - y.n || x.l.localeCompare(y.l); }],
+  ['Artist', (a, b) => a.artist.localeCompare(b.artist)],
+  ['Album', (a, b) => a.album.localeCompare(b.album)],
+];
+const sortScope = v => v.src === 'pl' ? 'pl' : 'all';
+function sortRow(v) {
+  const scope = sortScope(v), first = scope === 'pl' ? 'Playlist order' : 'Title';
+  return Row.value({ label: 'Sort', opts: () => [first, ...SORTS.slice(1).map(x => x[0])], get: () => state.sort[scope], set: i => { state.sort[scope] = i; } });
+}
+function sorted(v, list, fallback) {
+  const i = state.sort[sortScope(v)], cmp = SORTS[i][1];
+  return cmp ? { tracks: [...list].sort(cmp), order: `by ${SORTS[i][0].toLowerCase()}` } : { tracks: list, order: fallback };
+}
 function listOf(v) {
-  if (v.src === 'pl') { const p = PLAYLISTS.find(x => x.id === v.id); return { title: p.name, tracks: plTracks(p), order: 'playlist order' }; }
-  if (v.src === 'filter') return { title: 'Filtered', tracks: filtered(), order: 'by title' };
-  return { title: 'All Tracks', tracks: [...TRACKS].sort((a, b) => a.title.localeCompare(b.title)), order: 'by title' };
+  if (v.src === 'pl') { const p = PLAYLISTS.find(x => x.id === v.id); return { title: p.name, ...sorted(v, plTracks(p), 'playlist order') }; }
+  const byTitle = list => [...list].sort((a, b) => a.title.localeCompare(b.title));
+  if (v.src === 'filter') return { title: 'Filtered', ...sorted(v, byTitle(filtered()), 'by title') };
+  return { title: 'All Tracks', ...sorted(v, byTitle(TRACKS), 'by title') };
 }
 const NOTES = {
   home: ['Ordered by how often you reach for each one in a set: Now Playing first, then Playlists.', 'The Now Playing row shows the loaded track, so you can see what is playing without leaving the menu.', 'My Tags and Filter show how many filters are on.', 'Menu here takes you back to the player, so Menu flips between Now Playing and Home. Hold Menu on any screen to come back here.'],
   playlists: ['Mirrors your rekordbox playlist tree: folders first, then playlists in rekordbox order.', 'Track counts come straight from the export, so empty playlists are obvious before you open them.'],
-  tracklist: ['Each row shows artwork, title, artist with the track colour dot, BPM and key.', 'Keys that mix with the loaded track turn green, as on a CDJ-3000. Everything else stays grey.', 'Rows are 60 px tall with 20 px titles, so about five fit on the 2.4-inch screen and stay readable at arm\'s length.', 'The loaded track carries a small play or pause mark.', 'Centre loads the track and opens Now Playing. The list becomes the queue that holding Next and Prev moves through.'],
+  tracklist: ['Each row shows artwork, title, artist with the track colour dot, BPM and key.', 'Keys that mix with the loaded track turn green, as on a CDJ-3000. Everything else stays grey.', 'Rows are 60 px tall with 20 px titles, so about five fit on the 2.4-inch screen and stay readable at arm\'s length.', 'The loaded track carries a small play or pause mark.', 'Centre loads the track and opens Now Playing. The list becomes the queue that holding Next and Prev moves through.', 'Sort is the first row: Centre, turn through the orders your export switched on, Centre. Playlists and the whole collection remember their own order.'],
   tags: ['Your My Tags, grouped by your rekordbox categories.', 'Centre ticks a tag, and the count at the top updates straight away.', 'My Tags and Filter share one filter, so tags, BPM and key combine.'],
   filter: ['Every value row works the same way: Centre to edit, turn the wheel to change it, Centre or Menu to finish.', 'BPM and Key can follow the loaded track. "Mixes with 8A" means 8A, 7A, 9A and 8B.', 'The result button stays at the top, one press away, and says when nothing matches.'],
-  nowplaying: ['Artwork from the export sits next to the title, as on a CDJ-3000. Track colour is the dot before the artist.', 'Detail waveform: 4 bars around the playhead by default, with a rekordbox-style beat grid (white beat lines, red bar lines). Hot cues are lettered flags; memory cues are red markers.', 'Zoom: hold Centre and press Prev/Next, or hold Centre and turn the wheel. Five steps from 2 to 32 bars; the level shows in the corner. Beat lines hide past 8 bars so the grid stays readable.', 'Overview laid out like a CDJ: memory cues as red triangles above, lettered hot cues below, a tick every minute, played part grey, white playhead triangle.', 'Turn the wheel to scrub by beats; spin fast to move by bars.', 'The info row shows your My Tags in place of a next-cue countdown, most useful category first: Situation, then Components, then Genre. The top bar shows the time.', 'A plain Centre press opens Track Info. It acts when you let go, so it never fires during a zoom.'],
+  nowplaying: ['Artwork from the export sits next to the title, as on a CDJ-3000. Track colour is the dot before the artist.', 'Detail waveform: 4 bars around the playhead by default, with a rekordbox-style beat grid (white beat lines, red bar lines). Hot cues are lettered flags; memory cues are red markers.', 'Zoom: hold Centre and press Prev/Next, or hold Centre and turn the wheel. Five steps from 2 to 32 bars; the level shows in the corner. Beat lines hide past 8 bars so the grid stays readable.', 'Overview laid out like a CDJ: memory cues as red triangles above, lettered hot cues below, a tick every minute, played part grey, white playhead triangle.', 'Turn the wheel to scrub by beats; spin fast to move by bars. The bottom-left corner of the waveform counts bar and beat (BAR 12.3), live while playing. Scrubbing and zooming make no click, as on an iPod.', 'Prev, Next and Play/Pause make no popup here: the screen already shows the cue, track and play state.', 'The info row shows your My Tags in place of a next-cue countdown, most useful category first: Situation, then Components, then Genre. The top bar shows the time.', 'A plain Centre press opens Track Info. It acts when you let go, so it never fires during a zoom.'],
   info: ['What you can change sits at the top: rating, colour, My Tags and comment. Rating and colour edit in place (Centre, turn, Centre); My Tags and comment open their own screens.', 'Cues come next. Centre on a cue opens Jump, Name, Colour and Delete. Delete asks for a second press.', 'Analysis data (album, BPM, key, length, format) is listed last and is read-only.', 'Whether edits made here reach rekordbox through Update Collection is what the sync test in the other session is checking. Cues are the safe part.'],
   trackTags: ['Ticks the My Tags for this one track, Situation first. Changes save as you tick.'],
   cue: ['Jump is selected first, so Centre twice still jumps straight to the cue.', 'Delete needs a second Centre press; Menu backs out.'],
   text: ['Typing on a click wheel: turn to pick a character, Centre types it. Prev deletes, Next adds a space.', 'Pick Done to save. Menu leaves without saving and says so.'],
-  settings: ['Key notation, waveform style and time display change the whole app at once. Change one, then hold Menu and open Now Playing to compare.', 'Re-read export shows the indexing screen.'],
+  settings: ['The same settings as the app on the player. Change one, then hold Menu and open Now Playing to compare.', 'Playhead: Centre, or Left at a quarter of the width so you see more of what is coming.', 'Wheel click: with Sound on, Click sound and Click volume appear. Each sound previews as you turn through it, and they are the same sounds the app plays. The vibration options buzz on a phone; on a computer a quieter or louder thock stands in.', 'Hold Centre (Enter) for 0.6 s to turn the screen off. The first press after that only wakes it.'],
   indexing: ['Appears once after each new export. The app reads export.pdb, exportExt.pdb and the analysis files into its own small index, then opens instantly from then on.', 'Music keeps playing while it reads. Menu cancels and keeps the previous index.'],
   noexport: ['Shown when the player has no rekordbox export. It says what to do next, so you never land on an empty list.'],
 };
@@ -754,7 +800,7 @@ function renderStatus() {
   const v = top();
   stTitle.textContent = VIEWS[v.type].title(v);
   lastClock = clockText();
-  stIc.innerHTML = `<span class="st-clock">${lastClock}</span>${state.playing ? PLAY_SMALL : PAUSE_SMALL}${BATTERY}<span>82%</span>`;
+  stIc.innerHTML = `${state.playing ? PLAY_SMALL : PAUSE_SMALL}${BATTERY}<span>82%</span><span class="st-clock">${lastClock}</span>`; // same order as DeckView.drawStatus
 }
 function render(dir) {
   const v = top(), def = VIEWS[v.type];
@@ -800,7 +846,8 @@ function updateSel(v) {
 function moveSel(v, steps) {
   const sel = v.items.map((it, i) => it.sel ? i : -1).filter(i => i >= 0);
   const at = sel.indexOf(v.sel), next = sel[clamp(at + steps, 0, sel.length - 1)];
-  if (next !== undefined && next !== v.sel) { v.sel = next; updateSel(v); }
+  if (next === undefined || next === v.sel) return false;
+  v.sel = next; updateSel(v); return true;
 }
 
 /* ----- now playing ----- */
@@ -870,20 +917,22 @@ function setPos(t) { state.pos = clamp(t, 0, state.track.dur - .05); }
 function cueJump(dir) {
   const tr = state.track, pts = tr.cues.filter((c, i, a) => !a.some((o, j) => j < i && Math.abs(o.t - c.t) < .05));
   const target = dir > 0 ? pts.find(c => c.t > state.pos + .05) : [...pts].reverse().find(c => c.t < state.pos - .6);
-  if (target) { setPos(target.t); toast(`${chip(target)}${esc(target.kind === 'hot' ? target.name : 'Memory cue')} · ${fmt(target.t)}`); }
-  else if (dir < 0) { setPos(0); toast('Track start'); }
-  else toast('No more cues in this track');
+  if (target) { setPos(target.t); transportToast(`${chip(target)}${esc(target.kind === 'hot' ? target.name : 'Memory cue')} · ${fmt(target.t)}`); }
+  else if (dir < 0) { setPos(0); transportToast('Track start'); }
+  else transportToast('No more cues in this track');
   afterTransport();
 }
 function trackSkip(dir, auto = false) {
   const qi = state.qi + dir;
-  if (qi < 0 || qi >= state.queue.length) { if (!auto) toast(dir > 0 ? 'End of the list' : 'Start of the list'); return false; }
+  if (qi < 0 || qi >= state.queue.length) { if (!auto) transportToast(dir > 0 ? 'End of the list' : 'Start of the list'); return false; }
   state.qi = qi; load(state.queue[qi]);
-  toast(`${dir > 0 ? 'Next' : 'Previous'}: ${esc(state.track.title)}`);
+  transportToast(`${dir > 0 ? 'Next' : 'Previous'}: ${esc(state.track.title)}`);
   afterTransport();
   return true;
 }
-function playPause() { state.playing = !state.playing; toast(state.playing ? 'Playing' : 'Paused'); afterTransport(); }
+function playPause() { state.playing = !state.playing; transportToast(state.playing ? 'Playing' : 'Paused'); afterTransport(); }
+// the player already shows play state, cue, track and zoom, so button presses there make no popup (app: Deck.transportToast)
+function transportToast(html) { if (top().type !== 'nowplaying') toast(html); }
 function afterTransport() { renderStatus(); if (!np && top().items) refresh(); }
 function jumpToCue(tr, c) {
   load(tr, c.t); state.playing = true;
@@ -897,29 +946,99 @@ function accel() { const now = performance.now(); streak = now - lastTick < 90 ?
 function scrub(v, dir) {
   const tr = state.track, beats = accel() > 1 ? 4 : 1;
   const b = Math.round((state.pos - tr.t0) / tr.beat) + dir * beats;
-  setPos(tr.t0 + b * tr.beat);
-  toast(`Bar ${barsBeats((state.pos - tr.t0) / tr.beat + 4)}`);
+  const was = state.pos;
+  setPos(tr.t0 + b * tr.beat); // the bar counter on the waveform shows where it landed
+  return Math.abs(state.pos - was) > .005;
 }
 
 /* ================= input: one dispatcher for wheel, keys and pointer ================= */
+// wheel click sounds, each made from a formula; on a phone the vibration options buzz instead.
+// CLICK_SOUNDS and clickSamples() match ClickSound.java in the app (RECIPES and samples()): change both together.
+const CLICK_LABELS = ['Off', 'Sound', 'Light vibration', 'Strong vibration'];
+const VOLUME_LABELS = ['10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%', '100%'];
+const CLICK_RATE = 44100;
+// seconds, body start Hz, body end Hz, sweep time, body decay, knock Hz, knock level, knock decay, tap level, tap decay, tap brightness
+const CLICK_SOUNDS = [
+  ['Thock', [.070, 280, 110, .008, .018, 420, .35, .006, .50, .0025, .25]],  // low, damped mechanical key
+  ['Click', [.030, 2200, 1800, .002, .004, 4000, .30, .002, .80, .0015, .90]], // crisp, like a classic click wheel
+  ['Clack', [.050, 900, 500, .004, .008, 2600, .50, .003, .90, .0020, .60]],  // bright, snappy switch
+  ['Wood', [.090, 820, 780, .010, .030, 1640, .25, .012, .20, .0010, .30]],   // hollow woodblock
+  ['Pop', [.050, 200, 600, .010, .012, 0, 0, 1, 0, 1, 0]],                    // soft rising bubble
+];
+function clickSamples(which) {
+  const r = CLICK_SOUNDS[which][1], n = Math.round(CLICK_RATE * r[0]), out = new Float32Array(n);
+  let phase = 0, low = 0, seed = 1, peak = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / CLICK_RATE;
+    phase += 2 * Math.PI * (r[2] + (r[1] - r[2]) * Math.exp(-t / r[3])) / CLICK_RATE;
+    const body = Math.sin(phase) * Math.exp(-t / r[4]);
+    const knock = r[6] * Math.sin(2 * Math.PI * r[5] * t) * Math.exp(-t / r[7]);
+    seed = (Math.imul(seed, 1103515245) + 12345) | 0; // same LCG as the app
+    const noise = ((seed >>> 16) & 0x7FFF) / 16383.5 - 1;
+    low += r[10] * (noise - low);
+    const tap = r[8] * low * Math.exp(-t / r[9]);
+    out[i] = (body + knock + tap) * Math.min(1, t / .0004);
+    peak = Math.max(peak, Math.abs(out[i]));
+  }
+  for (let i = 0; i < n; i++) out[i] *= .9 / peak;
+  return out;
+}
+let audio = null, lastClick = 0, clickSrc = null;
+const clickBufs = [];
+function playClick(which, volume) {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  if (!clickBufs[which]) { const s = clickSamples(which), b = audio.createBuffer(1, s.length, CLICK_RATE); b.copyToChannel(s, 0); clickBufs[which] = b; }
+  const src = audio.createBufferSource(), g = audio.createGain();
+  src.buffer = clickBufs[which]; g.gain.value = volume;
+  try { clickSrc?.stop(); } catch (e) {} // one click at a time, like the app's single AudioTrack
+  src.connect(g).connect(audio.destination); src.start(); clickSrc = src;
+}
+function tick(force = false) {
+  const mode = state.settings.click, now = performance.now();
+  if (mode === 0 || (!force && now - lastClick < 30)) return;
+  lastClick = now;
+  const buzz = mode >= 2 && 'vibrate' in navigator && matchMedia('(pointer: coarse)').matches;
+  if (buzz) navigator.vibrate(mode === 2 ? 10 : 25);
+  else if (mode === 1) playClick(state.settings.sound, (state.settings.volume + 1) / 10);
+  else playClick(0, mode === 2 ? .3 : .9); // no motor on a computer: a quieter or louder thock stands in
+}
+// screen off: the first button only wakes it and does nothing else
+let asleep = false;
+const CENTRE_HOLD_MS = 600;
+function screenOff() { asleep = true; $('#screen').classList.add('off'); }
+function wake() { asleep = false; $('#screen').classList.remove('off'); }
 // Centre acts on release, so holding it can start a chord: Centre + Prev/Next or Centre + wheel zooms the waveform
 let centreHeld = null;
-function centreDown() { if (centreHeld) return; centreHeld = { chord: false }; flash('centre'); }
-function centreUp(cancel = false) { const h = centreHeld; centreHeld = null; if (h && !h.chord && !cancel) centre(); }
+function centreDown() {
+  if (centreHeld) return;
+  centreHeld = { chord: false };
+  centreHeld.timer = setTimeout(() => { if (centreHeld && !centreHeld.chord) { centreHeld.chord = true; screenOff(); } }, CENTRE_HOLD_MS);
+  flash('centre');
+}
+function centreUp(cancel = false) { const h = centreHeld; centreHeld = null; if (h) clearTimeout(h.timer); if (h && !h.chord && !cancel) centre(); }
+// null when this is no zoom chord; else whether the zoom changed (false at 2 or 32 bars)
 function chordZoom(dirIn) {
-  if (!centreHeld || top().type !== 'nowplaying') return false;
-  centreHeld.chord = true;
-  state.zoom = clamp(state.zoom - dirIn, 0, ZOOM_BARS.length - 1);
-  toast(`Zoom: ${ZOOM_BARS[state.zoom]} bars`);
-  return true;
+  if (!centreHeld || top().type !== 'nowplaying') return null;
+  centreHeld.chord = true; clearTimeout(centreHeld.timer);
+  const z = clamp(state.zoom - dirIn, 0, ZOOM_BARS.length - 1);
+  if (z === state.zoom) return false;
+  state.zoom = z; return true;
 }
 function wheel(dir) {
-  if (chordZoom(dir)) return;
+  if (asleep) return wake();
+  // click only when something moved: at the end of a list or a setting the wheel goes quiet.
+  // Scrubbing and zooming on the player make no click, as on an iPod (app: Deck.wheel)
+  const moved = turn(dir);
+  if (moved && top().type !== 'nowplaying') tick();
+  return moved;
+}
+function turn(dir) {
+  const z = chordZoom(dir); if (z !== null) return z;
   const v = top(), def = VIEWS[v.type];
   if (def.wheel) return def.wheel(v, dir);
-  if (!v.items) return;
-  if (v.editing != null) { v.items[v.editing].step(dir); return refresh(); }
-  moveSel(v, dir * accel());
+  if (!v.items) return false;
+  if (v.editing != null) { if (!v.items[v.editing].step(dir)) return false; refresh(); return true; }
+  return moveSel(v, dir * accel());
 }
 function centre() {
   const v = top(), def = VIEWS[v.type];
@@ -937,7 +1056,7 @@ function press(zone, long) {
   if (zone === 'menu') return long ? goHome() : back();
   if (zone === 'play') return playPause();
   const dir = zone === 'next' ? 1 : -1;
-  if (chordZoom(dir)) return;
+  if (chordZoom(dir) !== null) return;
   return long ? trackSkip(dir) : cueJump(dir);
 }
 function flash(zone) {
@@ -947,10 +1066,13 @@ function flash(zone) {
 
 // keys: short press vs hold, like the hardware buttons
 const HOLD_KEYS = { ArrowLeft: 'prev', ArrowRight: 'next', Escape: 'menu', Backspace: 'menu' };
-const held = {};
+const held = {}, swallowed = new Set();
+const WAKE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'Backspace', 'Enter', ' ']);
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target.closest && e.target.closest('.jump') && (e.key === 'Enter' || e.key === ' ')) return;
+  if (asleep && WAKE_KEYS.has(e.key)) { e.preventDefault(); if (!e.repeat) { wake(); swallowed.add(e.key); } return; }
+  if (swallowed.has(e.key)) { e.preventDefault(); return; }
   const zone = HOLD_KEYS[e.key];
   if (zone) {
     e.preventDefault(); if (e.repeat || held[e.key]) return;
@@ -963,6 +1085,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === ' ') { e.preventDefault(); if (!e.repeat) press('play', false); }
 });
 document.addEventListener('keyup', e => {
+  if (swallowed.delete(e.key)) return;
   if (e.key === 'Enter') return centreUp();
   const h = held[e.key]; if (!h) return;
   clearTimeout(h.timer); delete held[e.key];
@@ -972,8 +1095,14 @@ document.addEventListener('keyup', e => {
 // mouse wheel over the player
 let wheelAcc = 0;
 $('#device').addEventListener('wheel', e => {
-  e.preventDefault(); wheelAcc += e.deltaY;
-  while (Math.abs(wheelAcc) >= 40) { wheel(Math.sign(wheelAcc)); wheelAcc -= Math.sign(wheelAcc) * 40; }
+  e.preventDefault();
+  if (asleep) { wheelAcc = 0; return wake(); }
+  wheelAcc += e.deltaY;
+  while (Math.abs(wheelAcc) >= 40) {
+    const d = Math.sign(wheelAcc);
+    if (wheel(d) === false) { wheelAcc = 0; break; } // at an end: drop the rest of the flick
+    wheelAcc -= d * 40;
+  }
 }, { passive: false });
 
 // click wheel: drag round it to turn, tap a label to press, hold to long-press
@@ -981,7 +1110,9 @@ const wheelEl = $('#wheel');
 let drag = null;
 const angleOf = (e, d) => Math.atan2(e.clientY - d.cy, e.clientX - d.cx);
 const zoneOf = a => { const d = x => Math.abs(Math.atan2(Math.sin(a - x), Math.cos(a - x))); return d(-Math.PI / 2) < Math.PI / 4 ? 'menu' : d(0) < Math.PI / 4 ? 'next' : d(Math.PI / 2) < Math.PI / 4 ? 'play' : 'prev'; };
+let pointerSwallow = false;
 wheelEl.addEventListener('pointerdown', e => {
+  if (asleep) { wake(); pointerSwallow = true; return; }
   if (e.target.closest('.centre')) return;
   wheelEl.setPointerCapture(e.pointerId);
   const r = wheelEl.getBoundingClientRect();
@@ -999,11 +1130,11 @@ wheelEl.addEventListener('pointermove', e => {
   while (drag.acc <= -STEP_RAD) { wheel(-1); drag.acc += STEP_RAD; }
 });
 const endDrag = () => { if (!drag) return; clearTimeout(drag.timer); if (!drag.moved && !drag.long) press(drag.zone, false); drag = null; };
-wheelEl.addEventListener('pointerup', endDrag);
+wheelEl.addEventListener('pointerup', e => { if (pointerSwallow) { pointerSwallow = false; return; } endDrag(e); });
 wheelEl.addEventListener('pointercancel', () => { if (drag) clearTimeout(drag.timer); drag = null; });
 const centreBtn = $('#centre');
-centreBtn.addEventListener('pointerdown', e => { centreBtn.setPointerCapture(e.pointerId); centreDown(); });
-centreBtn.addEventListener('pointerup', () => { centreUp(); $('#device').focus({ preventScroll: true }); });
+centreBtn.addEventListener('pointerdown', e => { if (asleep || pointerSwallow) { e.stopPropagation(); if (asleep) { wake(); pointerSwallow = true; } return; } centreBtn.setPointerCapture(e.pointerId); centreDown(); });
+centreBtn.addEventListener('pointerup', () => { if (pointerSwallow) { pointerSwallow = false; return; } centreUp(); $('#device').focus({ preventScroll: true }); });
 centreBtn.addEventListener('pointercancel', () => centreUp(true));
 window.addEventListener('blur', () => centreUp(true));
 $('#device').addEventListener('pointerdown', () => $('#device').focus({ preventScroll: true }));

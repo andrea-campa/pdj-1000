@@ -40,11 +40,11 @@ public abstract class ListScreen extends Screen {
         return -1;
     }
 
-    @Override public void wheel(int dir) {
+    @Override public boolean wheel(int dir) {
         if (editing >= 0) {
-            rows.get(editing).step(dir);
+            if (!rows.get(editing).step(dir)) return false;
             refresh();
-            return;
+            return true;
         }
         int steps = deck.accel(), moved = sel;
         for (int s = 0; s < steps; s++) {
@@ -53,10 +53,10 @@ public abstract class ListScreen extends Screen {
             if (i < 0 || i >= rows.size()) break;
             moved = i;
         }
-        if (moved != sel) {
-            sel = moved;
-            deck.redraw();
-        }
+        if (moved == sel) return false;
+        sel = moved;
+        deck.redraw();
+        return true;
     }
 
     @Override public void centre() {

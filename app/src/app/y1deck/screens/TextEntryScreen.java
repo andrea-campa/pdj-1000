@@ -42,9 +42,10 @@ public final class TextEntryScreen extends Screen {
 
     @Override public String title() { return title; }
 
-    @Override public void wheel(int dir) {
-        at = wrap(at + dir * deck.accel());
+    @Override public boolean wheel(int dir) {
+        at = wrap(at + dir * deck.accel()); // the alphabet goes round, so there is no end
         deck.redraw();
+        return true;
     }
 
     @Override public void centre() { type(CHARS[at]); }

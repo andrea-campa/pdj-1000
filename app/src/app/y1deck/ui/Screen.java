@@ -18,7 +18,8 @@ public abstract class Screen {
 
     public abstract void draw(Canvas c, Ui ui, float top, float width, float height);
 
-    public void wheel(int dir) {}
+    /** One wheel step. Returns false when nothing could move (an end), so the wheel stays silent. */
+    public boolean wheel(int dir) { return false; }
 
     /** A short Centre press (Centre acts on release so it can also start a chord). */
     public void centre() {}
@@ -35,5 +36,6 @@ public abstract class Screen {
     /** True when Centre + Prev/Next/wheel should zoom this screen. */
     public boolean zoomable() { return false; }
 
-    public void zoom(int dirIn) {}
+    /** Returns false at the widest or closest zoom. */
+    public boolean zoom(int dirIn) { return false; }
 }

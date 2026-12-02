@@ -29,7 +29,8 @@ public abstract class Row {
     /** False for rows that paint their own background and need no rule below. */
     public boolean ruled() { return true; }
     public void select() {}
-    public void step(int dir) {}
+    /** Returns false when the value is already at that end. */
+    public boolean step(int dir) { return false; }
     public abstract void draw(Canvas c, Ui ui, float y, float w, float h, boolean selected, boolean editing);
 
     // ---------------------------------------------------------------- non-selectable
@@ -146,9 +147,11 @@ public abstract class Row {
         }
         @Override public float height(Ui ui, float w) { return ui.px(60); }
         @Override public boolean editable() { return true; }
-        @Override public void step(int dir) {
-            int n = labels.get().length;
-            set.set(Math.max(0, Math.min(n - 1, get.get() + dir)));
+        @Override public boolean step(int dir) {
+            int n = labels.get().length, now = get.get(), next = Math.max(0, Math.min(n - 1, now + dir));
+            if (next == now) return false;
+            set.set(next);
+            return true;
         }
         @Override public void draw(Canvas c, Ui ui, float y, float w, float h, boolean s, boolean e) {
             String[] all = labels.get();
