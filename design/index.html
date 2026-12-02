@@ -131,8 +131,8 @@ body{font-family:var(--font-text);font-size:15px;line-height:1.5;
 .np-detail{position:relative;background:var(--wave-bg)}
 .np-detail canvas,.np-over canvas{display:block}
 .screen.off::after{content:"";position:absolute;inset:0;background:#000;z-index:50}
-.ph{position:absolute;left:239px;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.45)}
-.ph::before{content:"";position:absolute;left:-4px;top:0;border:5px solid transparent;border-top-color:#fff}
+.playhead{position:absolute;left:239px;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.45)}
+.playhead::before{content:"";position:absolute;left:-4px;top:0;border:5px solid transparent;border-top-color:#fff}
 .np-info{display:flex;align-items:center;gap:16px;padding:0 16px 0 14px;border-block:1px solid var(--rule);background:var(--head)}
 .blk{display:flex;flex-direction:column;justify-content:center;line-height:1;min-width:0}
 .lbl{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--s-faint);margin-bottom:5px}
@@ -169,6 +169,9 @@ kbd{font:600 12px/1 var(--font-ui);padding:3px 6px;border-radius:2px;background:
 .jump button{font:500 13px/1 var(--font-text);color:var(--fg);background:var(--panel);border:1px solid var(--line);padding:8px 12px;border-radius:2px;cursor:pointer}
 .jump button:hover{background:#181C23}
 .jump button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.jump[hidden]{display:none}
+.jump button:disabled{opacity:.45;cursor:default}
+body.dragging .device{outline:2px dashed var(--accent);outline-offset:6px}
 .jump button[aria-current="true"]{background:var(--sel);border-color:rgba(61,155,255,.5);color:#fff}
 .card{border-top:1px solid var(--line);padding-top:14px}
 .card ul{margin:0;padding-left:18px;display:grid;gap:5px;color:#C5CCD6;max-width:66ch;font-size:14px}
@@ -224,6 +227,17 @@ kbd{font:600 12px/1 var(--font-ui);padding:3px 6px;border-radius:2px;background:
       <div class="jump" id="jump"></div>
     </section>
 
+    <section>
+      <h2 class="h">Real track</h2>
+      <div class="jump"><button type="button" id="pickTrack">Load an audio file…</button><input type="file" id="trackFile" accept="audio/*,.flac,.aiff,.aif" hidden></div>
+      <p class="hint" id="realStatus">Or drop one on the page. It plays for real, and the waveform, BPM and beat grid come from the audio. The file stays on your computer. The app itself reads all this from the rekordbox export instead.</p>
+      <div class="jump" id="gridTools" hidden style="margin-top:10px">
+        <button type="button" data-g="half">BPM ÷2</button><button type="button" data-g="double">BPM ×2</button>
+        <button type="button" data-g="down">BPM −0.1</button><button type="button" data-g="up">BPM +0.1</button>
+        <button type="button" data-g="one">Beat 1 at the playhead</button>
+      </div>
+    </section>
+
     <section class="card">
       <h2 class="h" id="notesTitle">On this screen</h2>
       <ul id="notesList"></ul>
@@ -273,7 +287,7 @@ const CUE_COLORS = ['#3CCB5A', '#2EC4C9', '#3D7FF2', '#9D63F2', '#F35FB0', '#F59
 const MEM_COLOR = '#EF4444';
 const CLASSIC = { A: ['Abm', 'Ebm', 'Bbm', 'Fm', 'Cm', 'Gm', 'Dm', 'Am', 'Em', 'Bm', 'F#m', 'Dbm'], B: ['B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E'] };
 const parseKey = k => ({ n: parseInt(k, 10), l: k.slice(-1) });
-const compatible = (a, b) => { const x = parseKey(a), y = parseKey(b); if (x.n === y.n) return true; const d = (x.n - y.n + 12) % 12; return x.l === y.l && (d === 1 || d === 11); };
+const compatible = (a, b) => { if (!a || !b) return false; const x = parseKey(a), y = parseKey(b); if (x.n === y.n) return true; const d = (x.n - y.n + 12) % 12; return x.l === y.l && (d === 1 || d === 11); };
 
 const ICON = {
   now: '<path d="M2 8h1M5 5v6M8 2v12M11 5v6M14 7v2"/>',
@@ -440,7 +454,7 @@ function drawDetail(c, tr, pos) {
   const win = detailWindow(tr), { ctx, w, h } = c, W = wave(tr), pps = w / win, at = PLAYHEAD[state.settings.playhead], t0 = pos - win * at, top = 15, mid = top + (h - top) / 2, half = (h - top) / 2 - 3;
   const showBeats = ZOOM_BARS[state.zoom] <= 8;
   ctx.clearRect(0, 0, w, h);
-  const ph = document.querySelector('.np-detail .ph'); if (ph) ph.style.left = `${Math.round(w * at) - 1}px`;
+  const ph = document.querySelector('.np-detail .playhead'); if (ph) ph.style.left = `${Math.round(w * at) - 1}px`;
   ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fillRect(0, mid, w, 1);
   for (let x = 0; x < w; x++) {
     const ta = t0 + x / pps, ia = Math.floor(ta * RATE), ib = Math.floor((ta + 1 / pps) * RATE);
@@ -510,7 +524,7 @@ const state = {
   zoom: 1, // index into ZOOM_BARS: 4 bars
   filter: { bpm: 0, key: 0, rating: 0, color: 0, match: 0, tags: new Set([tagByName('Peak').id]) },
 };
-const keyLabel = k => state.settings.key === 0 ? k : CLASSIC[parseKey(k).l][parseKey(k).n - 1];
+const keyLabel = k => !k ? '—' : state.settings.key === 0 ? k : CLASSIC[parseKey(k).l][parseKey(k).n - 1];
 // keys that mix with the loaded track turn green, as on a CDJ-3000
 const keyText = (k, plain) => `<span class="key${!plain && compatible(k, state.track.key) ? ' ok' : ''}">${esc(keyLabel(k))}</span>`;
 const dot = c => c ? `<span class="dot" style="--c:${COLORS[c][1]}"></span>` : '<span class="dot none"></span>';
@@ -855,7 +869,7 @@ function renderNP() {
   const tr = state.track;
   bodyEl.innerHTML = `<div class="np">
     <div class="np-head">${art(tr, 'art-np')}<div class="main"><div class="np-title">${esc(tr.title)}</div><div class="np-sub">${inlineDot(tr.color)}${esc(tr.artist)}</div></div></div>
-    <div class="np-detail"><canvas id="cvD"></canvas><div class="ph"></div></div>
+    <div class="np-detail"><canvas id="cvD"></canvas><div class="playhead"></div></div>
     <div class="np-info">
       <div class="blk blk-time"><span class="lbl" id="npTL"></span><span class="big" id="npT"></span></div>
       <div class="blk blk-tags"><span class="lbl">My Tag</span><span class="np-tags">${esc(tagNames(tr).join(' · ')) || '<span class="dimv">None</span>'}</span></div>
@@ -1167,12 +1181,160 @@ function fit() {
 new ResizeObserver(fit).observe(document.body);
 fit();
 
+/* ================= a real track from an audio file ================= */
+// Mock only: lets you try the player with your own music. The app gets waveform, beat grid and
+// cues from the rekordbox export (ANLZ files); here they are worked out from the audio itself.
+const realTracks = [];
+let realId = 1000;
+function percentile(a, q) {
+  const step = Math.max(1, Math.floor(a.length / 4000)), s = [];
+  for (let i = 0; i < a.length; i += step) s.push(a[i]);
+  s.sort((x, y) => x - y);
+  return s[Math.floor((s.length - 1) * q)] || 1;
+}
+// three bands at RATE columns a second, like the synthetic ones: low < 180 Hz, mid to 2.5 kHz, high above
+function analyseAudio(ab) {
+  const sr = ab.sampleRate, n = ab.length, chs = [];
+  for (let c = 0; c < ab.numberOfChannels; c++) chs.push(ab.getChannelData(c));
+  const hop = sr / RATE, cols = Math.ceil(n / hop), k = 1 / chs.length;
+  const L = new Float32Array(cols), Mi = new Float32Array(cols), H = new Float32Array(cols);
+  const a1 = 1 - Math.exp(-2 * Math.PI * 180 / sr), a2 = 1 - Math.exp(-2 * Math.PI * 2500 / sr);
+  let p1 = 0, q1 = 0, p2 = 0, q2 = 0;
+  for (let c = 0; c < cols; c++) {
+    const e = Math.min(n, Math.floor((c + 1) * hop));
+    let l = 0, m = 0, h = 0;
+    for (let i = Math.floor(c * hop); i < e; i++) {
+      let x = 0; for (const ch of chs) x += ch[i]; x *= k;
+      p1 += a1 * (x - p1); q1 += a1 * (p1 - q1); // two-pole low-pass, 180 Hz
+      p2 += a2 * (x - p2); q2 += a2 * (p2 - q2); // two-pole low-pass, 2.5 kHz
+      const lo = Math.abs(q1), mi = Math.abs(q2 - q1), hi = Math.abs(x - q2);
+      if (lo > l) l = lo; if (mi > m) m = mi; if (hi > h) h = hi;
+    }
+    L[c] = l; Mi[c] = m; H[c] = h;
+  }
+  for (const [a, top] of [[L, 1], [Mi, .85], [H, .75]]) { const p = percentile(a, .995) / top; for (let i = 0; i < cols; i++) a[i] = Math.min(1, a[i] / p); }
+  const onset = new Float32Array(cols);
+  for (let i = 1; i < cols; i++) onset[i] = Math.max(0, L[i] - L[i - 1]) + .5 * Math.max(0, Mi[i] - Mi[i - 1]);
+  return { w: { L, M: Mi, H, n: cols }, onset };
+}
+// tempo: autocorrelation of the onsets (85–175 BPM) gives it roughly; then each beat is found near where
+// the last one predicts it and a straight line through those times gives the exact tempo and phase
+function findGrid(raw) {
+  const n = raw.length, o = new Float32Array(n);
+  for (let i = 2; i < n - 2; i++) o[i] = (raw[i - 2] + 4 * raw[i - 1] + 6 * raw[i] + 4 * raw[i + 1] + raw[i + 2]) / 16;
+  const at = x => { const i = Math.floor(x), f = x - i; return i >= 0 && i + 1 < n ? o[i] * (1 - f) + o[i + 1] * f : 0; };
+  const score = bpm => { const lag = RATE * 60 / bpm; let s = 0; for (let i = 0; i + lag + 1 < n; i++) s += o[i] * at(i + lag); return s; };
+  let best = 120, bs = -1;
+  for (let b = 85; b <= 175; b += .25) { const s = score(b); if (s > bs) { bs = s; best = b; } }
+  let P = RATE * 60 / best, phase = 0, ps = -1;
+  for (let f = 0; f < P; f += .25) { let s = 0; for (let x = f; x < n; x += P) s += at(x); if (s > ps) { ps = s; phase = f; } }
+  // track the beats and fit x = a + b·k
+  let mx = 0; for (let i = 0; i < n; i++) if (o[i] > mx) mx = o[i];
+  const ks = [], xs = [];
+  let lastX = phase, lastK = 0;
+  for (let k = 0; ; k++) {
+    const pred = lastX + (k - lastK) * P, r = P * .15;
+    if (pred + r >= n - 1) break;
+    let bi = -1, bv = mx * .15;
+    for (let i = Math.max(1, Math.round(pred - r)); i <= Math.round(pred + r); i++) if (o[i] > bv && o[i] >= o[i - 1] && o[i] >= o[i + 1]) { bv = o[i]; bi = i; }
+    if (bi < 0) continue;
+    const d = o[bi - 1] - 2 * o[bi] + o[bi + 1], x = bi + (d < 0 ? .5 * (o[bi - 1] - o[bi + 1]) / d : 0); // parabola through the peak
+    ks.push(k); xs.push(x); lastX = x; lastK = k;
+    if (ks.length >= 8) { // keep the prediction on the fitted tempo as it gets better
+      const m = ks.length, sk = ks.reduce((a, v) => a + v, 0), sx = xs.reduce((a, v) => a + v, 0);
+      const skk = ks.reduce((a, v) => a + v * v, 0), skx = ks.reduce((a, v, i) => a + v * xs[i], 0);
+      P = (m * skx - sk * sx) / (m * skk - sk * sk);
+    }
+  }
+  let a0 = phase;
+  if (ks.length >= 8) {
+    const m = ks.length, sk = ks.reduce((a, v) => a + v, 0), sx = xs.reduce((a, v) => a + v, 0);
+    a0 = (sx - P * sk) / m;
+  }
+  let bpm = RATE * 60 / P;
+  bpm = Math.abs(bpm - Math.round(bpm)) < .05 ? Math.round(bpm) : Math.round(bpm * 100) / 100;
+  P = RATE * 60 / bpm;
+  // downbeat: of the four beats in a bar, the one with the most low end on it (a guess; "Beat 1 at the playhead" fixes it)
+  let down = 0, ds = -1;
+  for (let b = 0; b < 4; b++) { let s = 0; for (let x = a0 + b * P; x < n; x += 4 * P) s += at(x); if (s > ds) { ds = s; down = b; } }
+  const bar = 4 * P;
+  return { bpm, t0: (((a0 + down * P) % bar + bar) % bar) / RATE };
+}
+async function loadRealTrack(file) {
+  const status = $('#realStatus');
+  status.textContent = `Reading ${file.name}…`;
+  try {
+    const ab = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await file.arrayBuffer());
+    await new Promise(r => setTimeout(r, 0)); // let the status line paint before the analysis
+    const { w, onset } = analyseAudio(ab), { bpm, t0 } = findGrid(onset);
+    const name = file.name.replace(/\.[^.]+$/, ''), dash = name.indexOf(' - ');
+    const tr = { id: ++realId, real: true, title: dash > 0 ? name.slice(dash + 3) : name, artist: dash > 0 ? name.slice(0, dash) : 'Unknown artist',
+      album: '', label: '', bpm, key: '', dur: ab.duration, rating: 0, color: 0, tags: [], genre: '', cues: [], w,
+      comment: 'Loaded from a file in the mock. BPM and beat grid are detected, so check them.',
+      added: new Date().toISOString().slice(0, 10), format: `${(file.name.split('.').pop() || '').toUpperCase()} / ${(ab.sampleRate / 1000).toFixed(1)} kHz`,
+      beat: 60 / bpm, t0, synced: 0, el: new Audio(URL.createObjectURL(file)) };
+    TRACKS.push(tr); realTracks.push(tr);
+    state.queue = [tr]; state.qi = 0; load(tr); state.playing = true;
+    state.stack = [{ type: 'home' }, { type: 'nowplaying' }];
+    render('push');
+    $('#gridTools').hidden = false;
+    realInfo();
+  } catch (e) {
+    status.textContent = `Could not read ${file.name}: this browser can't decode it. Try MP3, WAV, AIFF or M4A.`;
+  }
+}
+function realInfo() {
+  const tr = state.track;
+  if (!tr.real) return;
+  $('#realStatus').textContent = `${tr.artist} – ${tr.title}: ${tr.bpm} BPM detected. If the grid lines miss the kicks, fix the BPM; if the bar count is off, pause on a downbeat and set Beat 1 there.`;
+}
+// keeps the audio and the playhead together; a jump in state.pos (wheel, cue, Prev) is a seek
+function syncReal() {
+  for (const r of realTracks) if (r !== state.track && !r.el.paused) r.el.pause();
+  const tr = state.track;
+  if (!tr.real) return;
+  const el = tr.el;
+  if (Math.abs(state.pos - tr.synced) > .02) el.currentTime = state.pos;
+  if (state.playing && el.paused && !el.ended) el.play().catch(() => {});
+  if (!state.playing && !el.paused) el.pause();
+  if (state.playing && !el.seeking) state.pos = Math.min(el.currentTime, tr.dur - .05);
+  tr.synced = state.pos;
+}
+// change the tempo around the beat nearest the playhead, so the grid stays put where you are listening
+function setGrid(bpm, anchor) {
+  const tr = state.track, k = Math.round((anchor - tr.t0) / tr.beat), at = tr.t0 + k * tr.beat, kk = ((k % 4) + 4) % 4;
+  tr.bpm = Math.round(clamp(bpm, 40, 250) * 100) / 100; tr.beat = 60 / tr.bpm;
+  const bar = 4 * tr.beat;
+  tr.t0 = ((at - kk * tr.beat) % bar + bar) % bar;
+}
+$('#gridTools').addEventListener('click', e => {
+  const g = e.target.closest('button')?.dataset.g, tr = state.track;
+  if (!g || !tr.real) return;
+  if (g === 'one') { const bar = 4 * tr.beat; tr.t0 = (state.pos % bar + bar) % bar; }
+  else setGrid({ half: tr.bpm / 2, double: tr.bpm * 2, down: tr.bpm - .1, up: tr.bpm + .1 }[g], state.pos);
+  if (np) renderNP();
+  realInfo();
+});
+$('#pickTrack').addEventListener('click', () => $('#trackFile').click());
+$('#trackFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadRealTrack(f); e.target.value = ''; });
+const isAudio = f => f && (f.type.startsWith('audio/') || /\.(mp3|wav|aiff?|m4a|aac|flac|ogg|opus)$/i.test(f.name));
+let dragDepth = 0;
+document.addEventListener('dragenter', e => { if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; document.body.classList.add('dragging'); } });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  const f = [...e.dataTransfer.files].find(isAudio);
+  if (f) loadRealTrack(f); else if (e.dataTransfer.files.length) $('#realStatus').textContent = 'That is not an audio file.';
+});
+
 /* ================= main loop ================= */
 let lastFrame = performance.now();
 function frame(now) {
   const dt = Math.min(.1, (now - lastFrame) / 1000); lastFrame = now;
+  syncReal();
   if (state.playing) {
-    state.pos += dt;
+    if (!state.track.real) state.pos += dt;
     if (state.pos >= state.track.dur - .05 && !trackSkip(1, true)) { state.playing = false; state.pos = state.track.dur - .05; renderStatus(); }
   }
   const v = top();
