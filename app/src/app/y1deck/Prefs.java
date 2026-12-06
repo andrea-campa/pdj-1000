@@ -42,6 +42,36 @@ public final class Prefs {
     public int startAt() { return Math.max(0, Math.min(START_LABELS.length - 1, sp.getInt("startAt", START_BEGINNING))); }
     public void startAt(int v) { sp.edit().putInt("startAt", v).apply(); }
 
+    /** What happens when a track ends: PlayerService.REPEAT_* (design/index.html: settings.repeat). */
+    public static final String[] REPEAT_LABELS = { "Off", "Whole list", "This track" };
+    public int repeat() { return Math.max(0, Math.min(REPEAT_LABELS.length - 1, sp.getInt("repeat", PlayerService.REPEAT_OFF))); }
+    public void repeat(int v) { sp.edit().putInt("repeat", v).apply(); }
+
+    /**
+     * Whether a track that plays for PLAY_COUNT_MS counts as played (design/index.html:
+     * settings.plays, PLAY_COUNT_MS). The count goes back to rekordbox with the other edits.
+     */
+    public static final String[] OFF_ON = { "Off", "On" };
+    public boolean countPlays() { return sp.getBoolean("countPlays", false); }
+    public void countPlays(boolean v) { sp.edit().putBoolean("countPlays", v).apply(); }
+
+    /** Tracks that reached the play-count mark, kept until Deck adds them to the edits (PlayerService writes, Deck reads). */
+    public String pendingPlays() { return sp.getString("pendingPlays", ""); }
+    public synchronized void addPendingPlay(String path) { sp.edit().putString("pendingPlays", pendingPlays() + path + "\n").apply(); }
+    public synchronized String takePendingPlays() {
+        String s = pendingPlays();
+        if (!s.isEmpty()) sp.edit().remove("pendingPlays").apply();
+        return s;
+    }
+
+    /** "Save automatically": write each change into the export soon after it is made (design/index.html: settings.auto). */
+    public boolean autoSend() { return sp.getBoolean("autoSend", false); }
+    public void autoSend(boolean v) { sp.edit().putBoolean("autoSend", v).apply(); }
+
+    /** SQLCipher keys for the export's database, kept because deriving them takes a while on the player. */
+    public String exportKeys() { return sp.getString("exportKeys", null); }
+    public void exportKeys(String v) { sp.edit().putString("exportKeys", v).apply(); }
+
     /** Beat Lanes timing shift in ms, set on its start screen. */
     public int lanesOffset() { return Math.max(-200, Math.min(200, sp.getInt("lanesOffset", 0))); }
     public void lanesOffset(int v) { sp.edit().putInt("lanesOffset", v).apply(); }

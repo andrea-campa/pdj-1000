@@ -89,6 +89,9 @@ public final class Analysis {
         int[] beatMs;
         byte[] beatInBar;
         final List<Cue> cues = new ArrayList<Cue>();
+        /** PCOB cues, used only when the file has no PCO2 list (an EXT has both, with hot cues D to H in each). */
+        final List<Cue> legacy = new ArrayList<Cue>();
+        boolean modern;
         short[] colour;
         byte[] mono, preview, bands, bandPreview;
     }
@@ -109,8 +112,8 @@ public final class Analysis {
             if (len < FRAME || header < FRAME || header > len || (long) at + len > b.capacity()) break;
             int payload = at + header, payloadLen = len - header;
             if (fourcc(b, at, "PQTZ")) beats(b, at, payload, payloadLen, out);
-            else if (fourcc(b, at, "PCO2")) modernCues(b, payload, payloadLen, out.cues);
-            else if (fourcc(b, at, "PCOB")) legacyCues(b, at, payload, payloadLen, out.cues);
+            else if (fourcc(b, at, "PCO2")) { out.modern = true; modernCues(b, payload, payloadLen, out.cues); }
+            else if (fourcc(b, at, "PCOB")) legacyCues(b, at, payload, payloadLen, out.legacy);
             else if (fourcc(b, at, "PWV5")) out.colour = words(b, payload, payloadLen);
             else if (fourcc(b, at, "PWV3")) out.mono = bytes(b, payload, payloadLen);
             else if (fourcc(b, at, "PWAV")) out.preview = bytes(b, payload, payloadLen);
@@ -118,6 +121,7 @@ public final class Analysis {
             else if (fourcc(b, at, "PWV6")) out.bandPreview = bands(b, at, payload, payloadLen);
             at += len;
         }
+        if (!out.modern) out.cues.addAll(out.legacy);
         return out;
     }
 

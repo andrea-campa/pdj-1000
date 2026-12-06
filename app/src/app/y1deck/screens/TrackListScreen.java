@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import app.y1deck.Deck;
+import app.y1deck.export.Keys;
 import app.y1deck.export.Library;
 import app.y1deck.export.Playlist;
 import app.y1deck.export.SortKey;
@@ -18,12 +19,15 @@ import app.y1deck.ui.Row;
  */
 public final class TrackListScreen extends ListScreen {
     private final String title, scope, defaultLabel, emptyText;
+    /** Whether the list's own order (DEFAULT) is by title, so it can jump by letter. */
+    private final boolean defaultByTitle;
     private final List<Track> source;
     private List<Track> sorted;
     private SortKey sortedBy;
 
     private TrackListScreen(Deck deck, String title, List<Track> source, String scope, String defaultLabel, String emptyText) {
         super(deck);
+        this.defaultByTitle = scope.equals("all");
         this.title = title;
         this.source = source;
         this.scope = scope;
@@ -43,7 +47,62 @@ public final class TrackListScreen extends ListScreen {
         return new TrackListScreen(deck, "Filtered", tracks, "all", "Default", "No tracks match the filter.");
     }
 
+    /** Tracks whose key mixes with the loaded track and whose BPM is within 6% of it, closest BPM first. Mock: mixesWell. */
+    public static TrackListScreen mixes(Deck deck) {
+        return new TrackListScreen(deck, "Mixes Well", mixesWell(deck), "mix", "Closest BPM", "Nothing in this export mixes with the loaded track.");
+    }
+
+    // the last answer, so Home can show the count without going through the export each time
+    private static Track mixesFor;
+    private static Library mixesIn;
+    private static List<Track> mixesList;
+
+    public static List<Track> mixesWell(Deck deck) {
+        final Track cur = deck.track();
+        if (cur == mixesFor && deck.library() == mixesIn && mixesList != null) return mixesList;
+        List<Track> out = new ArrayList<>();
+        mixesFor = cur;
+        mixesIn = deck.library();
+        mixesList = out;
+        if (cur == null || deck.library() == null || cur.bpm() <= 0) return out;
+        int key = Keys.code(cur.key);
+        for (Track t : deck.library().tracks) {
+            if (t == cur || t.bpm() <= 0 || !Keys.compatible(key, Keys.code(t.key))) continue;
+            if (Math.abs(t.bpm() - cur.bpm()) / cur.bpm() <= 0.06f) out.add(t);
+        }
+        java.util.Collections.sort(out, (a, b) -> {
+            int d = Float.compare(Math.abs(a.bpm() - cur.bpm()), Math.abs(b.bpm() - cur.bpm()));
+            return d != 0 ? d : a.title.compareToIgnoreCase(b.title);
+        });
+        return out;
+    }
+
     @Override public String title() { return title; }
+
+    /**
+     * Fast spins jump by: first letter (title, artist, album), whole BPM, or key, as the list is
+     * sorted; other orders do not jump. Same groups as trackGroup() in design/index.html.
+     */
+    @Override protected String group(Row row) {
+        if (!(row instanceof Row.TrackItem)) return null;
+        Track t = ((Row.TrackItem) row).track();
+        switch (sortedBy) {
+            case DEFAULT: return defaultByTitle ? initial(t.title) : null;
+            case TITLE: return initial(t.title);
+            case ARTIST: return initial(t.artist);
+            case ALBUM: return initial(t.album);
+            case BPM: return String.valueOf((int) Math.floor(t.bpm()));
+            case KEY: return deck.keyLabel(t.key);
+            default: return null;
+        }
+    }
+
+    /** "A".."Z" (accented letters as themselves), "#" for anything else. */
+    static String initial(String s) {
+        if (s == null || s.isEmpty()) return "#";
+        char c = s.charAt(0);
+        return Character.isLetter(c) ? String.valueOf(Character.toUpperCase(c)) : "#";
+    }
 
     private SortKey current() {
         SortKey k = deck.prefs.sort(scope);

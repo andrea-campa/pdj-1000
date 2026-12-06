@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 import android.os.SystemClock;
 import android.text.StaticLayout;
 
+import app.y1deck.Button;
 import app.y1deck.Deck;
 import app.y1deck.ui.Screen;
 import app.y1deck.ui.Ui;
@@ -25,6 +26,9 @@ public final class MessageScreen extends Screen {
     @Override public void centre() { if (kind != LOADING) deck.host.reread(); }
 
     @Override public boolean animating() { return kind == LOADING; }
+
+    /** While reading there is nothing to go back to yet, so Menu waits (design/index.html: VIEWS.indexing.press). */
+    @Override public boolean press(Button b, boolean longPress) { return kind == LOADING && b == Button.MENU; }
 
     @Override public void draw(Canvas c, Ui ui, float top, float w, float h) {
         String heading, body;

@@ -29,13 +29,14 @@ public final class TrackInfoScreen extends ListScreen {
         rows.add(new Row.Section("Your tags"));
         rows.add(new Row.Value("Rating", () -> RATINGS, () -> t.rating, v -> { t.rating = v; deck.trackEdited(t); }, null));
         rows.add(new Row.Value("Colour", () -> Ui.TRACK_COLOR_NAMES, () -> t.color, v -> { t.color = v; deck.trackEdited(t); }, i -> Ui.TRACK_COLORS[i]));
-        rows.add(new Row.Nav(null, "My Tags", tagNames(t), null, () -> deck.push(new TrackTagsScreen(deck, t))));
+        rows.add(new Row.Field("My Tags", tagNames(t))); // read-only: rekordbox does not import My Tags from a device
         rows.add(new Row.Nav(null, "Comment", t.comment.isEmpty() ? "None" : t.comment, null,
                 () -> deck.push(new TextEntryScreen(deck, "Comment", t.comment, 120, s -> { t.comment = s; deck.trackEdited(t); }))));
 
         if (t == deck.track()) {
             List<Cue> cues = deck.cues();
             rows.add(new Row.Section("Cues · " + cues.size()));
+            rows.add(new Row.Nav(null, "Add a cue", "At the playhead, on the nearest beat", null, () -> deck.push(new AddCueScreen(deck))));
             for (Cue c : cues) rows.add(new Row.CueItem(c, () -> deck.push(new CueScreen(deck, c))));
         }
 

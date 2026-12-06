@@ -27,6 +27,9 @@ public final class SettingsScreen extends ListScreen {
         rows.add(new Row.Section("Playback"));
         rows.add(new Row.Value("Start at", () -> Prefs.START_LABELS, p::startAt, p::startAt, null));
         rows.add(new Row.Message("First memory cue starts each track there, like auto cue on a CDJ. Tracks without a memory cue start at the beginning."));
+        rows.add(new Row.Value("Count plays", () -> Prefs.OFF_ON, () -> p.countPlays() ? 1 : 0, v -> p.countPlays(v == 1), null));
+        rows.add(new Row.Message("On: a track that plays for 30 seconds counts as played. The count is saved to the export with the other edits."));
+        rows.add(new Row.Value("Repeat", () -> Prefs.REPEAT_LABELS, p::repeat, v -> { p.repeat(v); if (deck.player() != null) deck.player().setRepeat(v); }, null));
         rows.add(new Row.Section("Buttons"));
         rows.add(new Row.Value("Wheel click", () -> Prefs.CLICK_LABELS, p::wheelClick, v -> { p.wheelClick(v); deck.host.previewClick(); }, null));
         if (p.wheelClick() == Prefs.CLICK_SOUND) {
@@ -41,7 +44,12 @@ public final class SettingsScreen extends ListScreen {
         rows.add(new Row.Action("Read the export again", null, Row.Action.NORMAL, deck.host::reread));
         rows.add(new Row.Section("Edits on this player"));
         rows.add(new Row.Field("Tracks", String.valueOf(deck.edits.count())));
-        rows.add(new Row.Message("Rating, colour, comment, My Tags and cue changes are kept on the player. They are not written to the export, so rekordbox does not see them yet."));
+        rows.add(new Row.Action(deck.sending ? "Saving edits…" : "Save edits to the export", null,
+                deck.sending || deck.edits.count() == 0 ? Row.Action.DISABLED : Row.Action.NORMAL,
+                () -> { if (!deck.sending && deck.edits.count() > 0) deck.host.sendEdits(); }));
+        rows.add(new Row.Value("Save automatically", () -> Prefs.OFF_ON, () -> p.autoSend() ? 1 : 0, v -> { p.autoSend(v == 1); deck.host.autoSendChanged(); }, null));
+        if (deck.sendStatus != null) rows.add(new Row.Message(deck.sendStatus));
+        rows.add(new Row.Message("Writes rating, colour, comment, cues and plays into the export; with Save automatically on, each change is saved a few seconds after you make it. Then put the card in the computer, right-click it in rekordbox and choose Update Collection. Automatic sync for the card is turned off, or rekordbox would overwrite the changes. Hot cue colours become the nearest of rekordbox's colours."));
         rows.add(new Row.Section("About"));
         rows.add(new Row.Field("Version", "Y1 Deck 0.1"));
         return rows;

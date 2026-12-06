@@ -113,6 +113,7 @@ public abstract class Row {
         public TrackItem(Track track, String key, boolean keyMixes, boolean loaded, boolean playing, ArtSource art, Runnable go) {
             this.track = track; this.key = key; this.keyMixes = keyMixes; this.loaded = loaded; this.playing = playing; this.art = art; this.go = go;
         }
+        public Track track() { return track; }
         @Override public float height(Ui ui, float w) { return ui.px(70); }
         @Override public void select() { go.run(); }
         @Override public void draw(Canvas c, Ui ui, float y, float w, float h, boolean s, boolean e) {

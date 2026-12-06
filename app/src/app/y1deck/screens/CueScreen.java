@@ -9,7 +9,10 @@ import app.y1deck.ui.ListScreen;
 import app.y1deck.ui.Row;
 import app.y1deck.ui.Ui;
 
-/** Jump to, rename, recolour or delete a cue of the loaded track. Jump is first, so Centre twice still jumps. */
+/**
+ * Jump to, rename, recolour or delete a cue of the loaded track. Jump is first, so Centre twice still jumps.
+ * Only a hot cue made on the player can be recoloured: rekordbox ignores a new colour on one it has.
+ */
 public final class CueScreen extends ListScreen {
     private final Cue cue;
     private boolean confirmDelete;
@@ -30,7 +33,9 @@ public final class CueScreen extends ListScreen {
         }));
         rows.add(new Row.Nav(null, "Name", cue.name.isEmpty() ? "No name" : cue.name, null,
                 () -> deck.push(new TextEntryScreen(deck, "Cue name", cue.name, 24, s -> { cue.name = s; deck.cuesEdited(); }))));
-        if (cue.hot()) {
+        if (cue.hot() && deck.inExport(cue)) {
+            rows.add(new Row.Field("Colour", "Set in rekordbox"));
+        } else if (cue.hot()) {
             rows.add(new Row.Value("Colour", () -> Ui.CUE_COLOR_NAMES, this::colourIndex, i -> { cue.color = Ui.CUE_COLORS[i]; deck.cuesEdited(); },
                     i -> Ui.CUE_COLORS[i]));
         }

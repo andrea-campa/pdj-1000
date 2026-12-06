@@ -25,6 +25,10 @@ public final class HomeScreen extends ListScreen {
         if (lib == null) {
             rows.add(new Row.Message("No rekordbox export loaded yet."));
         } else {
+            if (t != null) {
+                int n = TrackListScreen.mixesWell(deck).size();
+                rows.add(new Row.Nav("mix", "Mixes Well", "Key fits, BPM within 6%", String.valueOf(n), () -> deck.push(TrackListScreen.mixes(deck))));
+            }
             rows.add(new Row.Nav("list", "Playlists", null, null, () -> deck.push(new PlaylistScreen(deck, null))));
             rows.add(new Row.Nav("note", "All Tracks", null, String.valueOf(lib.tracks.size()), () -> deck.push(TrackListScreen.collection(deck))));
             if (!lib.tagCategories.isEmpty()) {

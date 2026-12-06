@@ -15,13 +15,13 @@ import app.y1deck.ui.Screen;
 import app.y1deck.ui.Ui;
 
 /**
- * The player: detail waveform (zoomable, beat grid, cue flags), time, My Tags, BPM,
- * key, and a CDJ-style overview. The overview is drawn once into a bitmap per track;
+ * The player: a header with the cover art, title, My Tags, time, BPM and key; the detail
+ * waveform (zoomable, beat grid, cue flags); and a CDJ-style overview. The overview is drawn once into a bitmap per track;
  * each frame only redraws the detail and moves the playhead, about 30 times a second
  * while playing and not at all while paused.
  */
 public final class NowPlayingScreen extends Screen {
-    private static final float HEAD = 54, INFO = 58, OVER = 58, FLAG = 13;
+    private static final float HEAD = 140, ART = 124, OVER = 58, FLAG = 13;
     private static final float OV_MEM = 8, OV_WAVE = 26, OV_TICK = 5;
     private static final int BLUE = 0xFF2E6BF6;
 
@@ -37,7 +37,9 @@ public final class NowPlayingScreen extends Screen {
     private String barText;
     private Track infoFor;
     private int infoNotation = -1, infoTags, timeKey = Integer.MIN_VALUE;
-    private String infoBpm, infoKey, infoTagText, timeText;
+    private String infoBpm, infoKey, timeText, tagMore;
+    private int tagFit;
+    private float tagMax = -1;
 
     public NowPlayingScreen(Deck deck) { super(deck); }
 
@@ -101,7 +103,7 @@ public final class NowPlayingScreen extends Screen {
         return barText;
     }
 
-    private static int nearestBeat(int[] beats, int ms) {
+    static int nearestBeat(int[] beats, int ms) {
         int lo = 0, hi = beats.length - 1;
         while (lo < hi) {
             int m = (lo + hi) >>> 1;
@@ -118,37 +120,107 @@ public final class NowPlayingScreen extends Screen {
         }
         Analysis a = deck.analysis();
         int pos = deck.positionMs(), dur = Math.max(1, deck.player().durationMs());
-        float headB = top + ui.px(HEAD), overT = top + h - ui.px(OVER), infoT = overT - ui.px(INFO);
+        float headB = top + ui.px(HEAD), overT = top + h - ui.px(OVER);
 
-        drawHead(c, ui, t, top, w);
-        drawDetail(c, ui, t, a, pos, 0, headB, w, infoT - headB);
-        drawInfo(c, ui, t, pos, dur, infoT, w);
+        drawHead(c, ui, t, pos, dur, top, w);
+        drawDetail(c, ui, t, a, pos, 0, headB, w, overT - headB);
+        ui.rect(c, 0, overT, w, overT + 1, Ui.RULE);
         drawOverview(c, ui, a, pos, dur, overT, w);
     }
 
-    private void drawHead(Canvas c, Ui ui, Track t, float top, float w) {
+    /**
+     * Big header, like the artwork panel in rekordbox's player: the cover at 124 px on
+     * the left (ArtCache picks the larger _m file at this size), then title, artist with
+     * the colour dot, My Tags, and time, BPM and key. Same layout as .np-head in
+     * design/index.html.
+     */
+    private void drawHead(Canvas c, Ui ui, Track t, int pos, int dur, float top, float w) {
         float hh = ui.px(HEAD);
         ui.rect(c, 0, top, w, top + hh, Ui.HEAD);
         ui.rect(c, 0, top + hh - 1, w, top + hh, Ui.RULE);
-        float size = ui.px(46), x = ui.px(14);
+        float size = ui.px(ART), x = ui.px(8), y = top + ui.px(8);
         Bitmap art = deck.artSource.art(t, size);
         if (art != null) {
             src.set(0, 0, art.getWidth(), art.getHeight());
-            dst.set((int) x, (int) (top + (hh - size) / 2), (int) (x + size), (int) (top + (hh + size) / 2));
+            dst.set((int) x, (int) y, (int) (x + size), (int) (y + size));
             c.drawBitmap(art, src, dst, null);
         } else {
-            ui.round(c, x, top + (hh - size) / 2, x + size, top + (hh + size) / 2, ui.px(2), 0xFF2A2A2A);
-            ui.icon(c, "note", x + size / 4, top + (hh - size / 2) / 2, 23, 0xFF5E5E5E);
+            ui.round(c, x, y, x + size, y + size, ui.px(2), 0xFF2A2A2A);
+            ui.icon(c, "note", x + size / 2 - ui.px(23), y + size / 2 - ui.px(23), 46, 0xFF5E5E5E);
         }
         x += size + ui.px(12);
         float max = w - x - ui.px(16);
-        ui.text(c, t.title, x, top + ui.px(25), 24, Ui.FG, true, max, -1);
+        ui.text(c, t.title, x, top + ui.px(30), 22, Ui.FG, true, max, -1);
         float ax = x;
         if (t.color > 0) {
-            ui.dot(c, x + ui.px(5), top + ui.px(40), ui.px(5), Ui.TRACK_COLORS[t.color]);
+            ui.dot(c, x + ui.px(5), top + ui.px(46), ui.px(5), Ui.TRACK_COLORS[t.color]);
             ax += ui.px(16);
         }
-        ui.text(c, t.artist, ax, top + ui.px(46), 18, Ui.DIM, false, max - (ax - x), -1);
+        ui.text(c, t.artist, ax, top + ui.px(52), 18, Ui.DIM, false, max - (ax - x), -1);
+
+        int notation = deck.prefs.keyNotation(), tagsHash = 1;
+        for (int i = 0; i < t.tags.size(); i++) tagsHash = 31 * tagsHash + System.identityHashCode(t.tags.get(i));
+        if (t != infoFor || notation != infoNotation || tagsHash != infoTags || max != tagMax) {
+            infoFor = t;
+            infoNotation = notation;
+            infoTags = tagsHash;
+            tagMax = max;
+            infoKey = deck.keyLabel(t.key);
+            infoBpm = String.format(java.util.Locale.ROOT, "%.1f", t.bpm());
+            layoutTags(ui, t, max);
+        }
+        drawTags(c, ui, t, x, top + ui.px(59));
+
+        float label = top + ui.px(96), value = top + ui.px(129);
+        boolean remain = deck.prefs.timeMode() == Prefs.TIME_REMAINING;
+        ui.text(c, remain ? "REMAIN" : "ELAPSED", x, label, 13, Ui.FAINT, true, 0, -1);
+        int shown = (remain ? dur - pos : pos) / 100, key2 = remain ? -1 - shown : shown;
+        if (key2 != timeKey) { timeKey = key2; timeText = remain ? "-" + Ui.time(dur - pos, true) : Ui.time(pos, true); }
+        ui.text(c, timeText, x, value, 30, Ui.FG, true, 0, -1);
+        x += ui.px(134 + 16);
+        ui.text(c, "BPM", x, label, 13, Ui.FAINT, true, 0, -1);
+        ui.text(c, infoBpm, x, value, 28, Ui.FG, true, 0, -1);
+        x += Math.max(ui.measure("BPM", 13, true), ui.measure(infoBpm, 28, true)) + ui.px(16);
+        ui.text(c, "KEY", x, label, 13, Ui.FAINT, true, 0, -1);
+        ui.text(c, infoKey, x, value, 28, Ui.FG, true, 0, -1);
+    }
+
+    private static final float CHIP_H = 20, CHIP_PAD = 6, CHIP_GAP = 4, CHIP_TEXT = 14;
+
+    private float chipW(Ui ui, String name) { return ui.measure(name, CHIP_TEXT, true) + 2 * ui.px(CHIP_PAD); }
+
+    /**
+     * How many My Tag chips fit in the width; the rest become "+N", dropping the last
+     * first. Worked out once per track, not every frame. Same rule as fitTags() in
+     * design/index.html.
+     */
+    private void layoutTags(Ui ui, Track t, float max) {
+        int n = t.tags.size();
+        tagFit = n;
+        tagMore = null;
+        float used = 0;
+        for (int i = 0; i < n; i++) used += (i > 0 ? ui.px(CHIP_GAP) : 0) + chipW(ui, t.tags.get(i).name);
+        while (tagFit > 0 && used > max) {
+            tagFit--;
+            used -= chipW(ui, t.tags.get(tagFit).name) + (tagFit > 0 ? ui.px(CHIP_GAP) : 0);
+            tagMore = "+" + (n - tagFit);
+            float moreW = ui.measure(tagMore, CHIP_TEXT, true) + (tagFit > 0 ? ui.px(CHIP_GAP) : 0);
+            if (used + moreW <= max) break;
+        }
+    }
+
+    /** My Tags as grey chips, so they never read as another line of title or artist. */
+    private void drawTags(Canvas c, Ui ui, Track t, float x, float y) {
+        float h = ui.px(CHIP_H), base = y + ui.px(16);
+        if (t.tags.isEmpty()) { ui.text(c, "No My Tags", x, base, CHIP_TEXT, Ui.FAINT, true, 0, -1); return; }
+        for (int i = 0; i < tagFit; i++) {
+            String name = t.tags.get(i).name;
+            float cw = chipW(ui, name);
+            ui.round(c, x, y, x + cw, y + h, ui.px(2), 0xFF333333);
+            ui.text(c, name, x + ui.px(CHIP_PAD), base, CHIP_TEXT, Ui.FG, true, 0, -1);
+            x += cw + ui.px(CHIP_GAP);
+        }
+        if (tagMore != null) ui.text(c, tagMore, x, base, CHIP_TEXT, Ui.FAINT, true, 0, -1);
     }
 
     private void drawDetail(Canvas c, Ui ui, Track t, Analysis a, int pos, float left, float top, float w, float h) {
@@ -252,45 +324,6 @@ public final class NowPlayingScreen extends Screen {
         int g = (int) (((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
         int bl = (int) ((a & 255) * (1 - t) + (b & 255) * t);
         return 0xFF000000 | r << 16 | g << 8 | bl;
-    }
-
-    private void drawInfo(Canvas c, Ui ui, Track t, int pos, int dur, float top, float w) {
-        float hh = ui.px(INFO);
-        ui.rect(c, 0, top, w, top + hh, Ui.HEAD);
-        ui.rect(c, 0, top, w, top + 1, Ui.RULE);
-        ui.rect(c, 0, top + hh - 1, w, top + hh, Ui.RULE);
-        float label = top + ui.px(18), value = top + ui.px(47), right = w - ui.px(16);
-        int notation = deck.prefs.keyNotation(), tagsHash = 1;
-        for (int i = 0; i < t.tags.size(); i++) tagsHash = 31 * tagsHash + System.identityHashCode(t.tags.get(i));
-        if (t != infoFor || notation != infoNotation || tagsHash != infoTags) {
-            infoFor = t;
-            infoNotation = notation;
-            infoTags = tagsHash;
-            infoKey = deck.keyLabel(t.key);
-            infoBpm = String.format(java.util.Locale.ROOT, "%.1f", t.bpm());
-            infoTagText = TrackInfoScreen.tagNames(t);
-        }
-        String key = infoKey;
-        float keyW = Math.max(ui.measure("KEY", 13, true), ui.measure(key, 28, true));
-        ui.text(c, "KEY", right - keyW, label, 13, Ui.FAINT, true, 0, -1);
-        ui.text(c, key, right - keyW, value, 28, Ui.FG, true, 0, -1);
-        right -= keyW + ui.px(16);
-        String bpm = infoBpm;
-        float bpmW = Math.max(ui.measure("BPM", 13, true), ui.measure(bpm, 28, true));
-        ui.text(c, "BPM", right - bpmW, label, 13, Ui.FAINT, true, 0, -1);
-        ui.text(c, bpm, right - bpmW, value, 28, Ui.FG, true, 0, -1);
-        right -= bpmW + ui.px(16);
-
-        boolean remain = deck.prefs.timeMode() == Prefs.TIME_REMAINING;
-        float x = ui.px(14);
-        ui.text(c, remain ? "REMAIN" : "ELAPSED", x, label, 13, Ui.FAINT, true, 0, -1);
-        int shown = (remain ? dur - pos : pos) / 100, key2 = remain ? -1 - shown : shown;
-        if (key2 != timeKey) { timeKey = key2; timeText = remain ? "-" + Ui.time(dur - pos, true) : Ui.time(pos, true); }
-        ui.text(c, timeText, x, value, 34, Ui.FG, true, 0, -1);
-        x += ui.px(134);
-        ui.text(c, "MY TAG", x, label, 13, Ui.FAINT, true, 0, -1);
-        String tags = infoTagText;
-        ui.text(c, tags, x, value - ui.px(3), 19, t.tags.isEmpty() ? Ui.DIM : Ui.FG, true, right - x, -1);
     }
 
     /** CDJ layout: memory cues as red triangles above, waveform, a tick each minute, lettered hot cues below. */

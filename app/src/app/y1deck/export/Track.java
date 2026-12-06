@@ -12,7 +12,9 @@ public final class Track {
     public final String title, artist, album, genre, label, key, filePath, analyzePath, artworkPath, dateAdded;
     /** BPM times 100, as rekordbox stores it. */
     public final int tempo;
-    public final int durationSec, bitrate, sampleRate, sampleDepth, year, playCount;
+    public final int durationSec, bitrate, sampleRate, sampleDepth, year;
+    /** Raised on the player when "Count plays" is on (kept in {@link app.y1deck.Edits}). */
+    public int playCount;
 
     public int rating;
     public int color;

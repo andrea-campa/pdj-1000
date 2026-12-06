@@ -58,6 +58,10 @@ body{font-family:var(--font-text);font-size:15px;line-height:1.5;
 .toast{position:absolute;left:50%;bottom:14px;transform:translate(-50%,8px);opacity:0;z-index:5;pointer-events:none;display:flex;align-items:center;gap:8px;white-space:nowrap;
   padding:7px 14px;border-radius:2px;background:rgba(40,40,40,.97);box-shadow:0 0 0 1px #444,0 6px 16px rgba(0,0,0,.5);font-size:19px;font-weight:600;transition:opacity .15s,transform .15s}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+/* fast-spin group label (app: ListScreen.draw, jumpLabel) */
+.jumplabel{position:absolute;left:50%;top:calc(30px + (100% - 30px) / 2);transform:translate(-50%,-50%);min-width:120px;height:120px;padding:0 24px;box-sizing:border-box;z-index:5;pointer-events:none;
+  display:flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(40,40,40,.97);box-shadow:0 0 0 1px #444;font-size:56px;font-weight:700;opacity:0;transition:opacity .12s}
+.jumplabel.show{opacity:1}
 
 /* ---------- lists ---------- */
 .list{position:absolute;inset:0;overflow:hidden;scroll-behavior:smooth}
@@ -84,7 +88,7 @@ body{font-family:var(--font-text);font-size:15px;line-height:1.5;
 .dot.none{background:none;box-shadow:inset 0 0 0 2px #4A4A4A}
 .dot-in{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:0}
 .art{flex:none;width:52px;height:52px;border-radius:2px;background:#2A2A2A center/cover no-repeat;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
-.art-np{width:46px;height:46px}
+.art-np{width:124px;height:124px}
 .art-hero{width:84px;height:84px}
 .row-action .t1{color:var(--accent)}
 .row-action.disabled .t1{color:var(--s-faint)}
@@ -124,8 +128,13 @@ body{font-family:var(--font-text);font-size:15px;line-height:1.5;
 .row-cue .ctime{font-size:20px;font-weight:500;color:var(--s-dim)}
 
 /* ---------- now playing ---------- */
-.np{position:absolute;inset:0;display:grid;grid-template-rows:54px 1fr 58px 58px;grid-template-columns:minmax(0,1fr)}
-.np-head{display:flex;align-items:center;gap:12px;padding:0 16px 0 14px;background:var(--head);border-bottom:1px solid var(--rule)}
+.np{position:absolute;inset:0;display:grid;grid-template-rows:140px 1fr 58px;grid-template-columns:minmax(0,1fr)}
+/* big header: cover at 124 px, like the artwork panel in rekordbox's player; time, BPM and key sit under the title (app: NowPlayingScreen.drawHead) */
+.np-head{display:flex;align-items:flex-start;gap:12px;padding:8px 16px 8px 8px;background:var(--head);border-bottom:1px solid var(--rule)}
+.np-head .main{flex:1;min-width:0;padding-top:1px}
+.np-head .np-title{font-size:22px}
+.np-head .np-sub{line-height:1.2}
+.np-head .big{font-size:30px}
 .np-title{font-size:24px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-sub{font-size:18px;font-weight:500;color:var(--s-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-detail{position:relative;background:var(--wave-bg)}
@@ -133,18 +142,20 @@ body{font-family:var(--font-text);font-size:15px;line-height:1.5;
 .screen.off::after{content:"";position:absolute;inset:0;background:#000;z-index:50}
 .playhead{position:absolute;left:239px;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.45)}
 .playhead::before{content:"";position:absolute;left:-4px;top:0;border:5px solid transparent;border-top-color:#fff}
-.np-info{display:flex;align-items:center;gap:16px;padding:0 16px 0 14px;border-block:1px solid var(--rule);background:var(--head)}
+.np-stats{display:flex;gap:16px;margin-top:5px}
+.np-stats .blk{flex:none}
 .blk{display:flex;flex-direction:column;justify-content:center;line-height:1;min-width:0}
 .lbl{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--s-faint);margin-bottom:5px}
 .big{font-size:34px;font-weight:600}
 .blk-time{width:134px;flex:none}
-.blk-tags{flex:1 1 0;min-width:0}
-.np-info .blk:not(.blk-tags){flex:none}
-.np-tags{display:block;font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* My Tags as chips, so they never read as another line of title, artist or album; chips that do not fit become "+2" (app: NowPlayingScreen.layoutTags) */
+.np-tags{display:flex;gap:4px;margin-top:3px;height:20px;overflow:hidden}
+.np-tags .tagchip{flex:none;font-size:14px;font-weight:600;line-height:16px;padding:2px 6px;background:#333;white-space:nowrap}
+.np-tags .more,.np-tags .none{flex:none;font-size:14px;font-weight:600;line-height:20px;color:var(--s-faint)}
 .nv{display:flex;align-items:center;gap:7px;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden}
 .nv .dimv{color:var(--s-dim);font-weight:500}
 .mv{font-size:28px;font-weight:600}
-.np-over{padding:6px 10px 0;background:var(--wave-bg)}
+.np-over{padding:6px 10px 0;background:var(--wave-bg);border-top:1px solid var(--rule)}
 
 /* ---------- message screens ---------- */
 .msg{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:0 30px}
@@ -207,6 +218,7 @@ body.dragging .device{outline:2px dashed var(--accent);outline-offset:6px}
             <div class="status"><div class="st-title" id="stTitle"></div><div class="st-ic" id="stIc"></div></div>
             <div class="body" id="body"></div>
             <div class="toast" id="toast"></div>
+            <div class="jumplabel" id="jumpLabel"></div>
           </div>
         </div>
         <div class="wheel" id="wheel">
@@ -316,6 +328,7 @@ const ICON = {
   folder: '<path d="M2 4h4l1.5 1.5H14V13H2z"/>',
   tools: '<path d="M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z"/>',
   games: '<rect x="1.5" y="4.5" width="13" height="7" rx="3"/><path d="M4.5 8H7M5.75 6.75v2.5"/><circle cx="11" cy="7" r=".6"/><circle cx="12" cy="9" r=".6"/>',
+  mix: '<circle cx="6" cy="8" r="4.5"/><circle cx="10" cy="8" r="4.5"/>',
   chev: '<path d="M6 3l5 5-5 5"/>',
   check: '<path d="M3.5 8.5l3 3 6-7"/>',
   usb: '<path d="M8 1.5v10M5 4.5l3-3 3 3M4 8v2l4 2 4-2V7.5"/><circle cx="8" cy="13.5" r="1.4"/>',
@@ -538,8 +551,9 @@ const state = {
   playing: true,
   track: byId(6), pos: 98.4,
   queue: plTracks(PLAYLISTS[1]), qi: 0,
-  settings: { key: 0, wave: 0, playhead: 0, time: 1, start: 0, click: 2, sound: 0, volume: 5 },
-  sort: { pl: 0, all: 0 }, // index into SORTS; 0 keeps the list's own order
+  settings: { key: 0, wave: 0, playhead: 0, time: 1, start: 0, plays: 0, auto: 0, repeat: 0, click: 2, sound: 0, volume: 5 },
+  send: null, // Save edits to the export: { busy, status } (app: Deck.sending / sendStatus)
+  sort: { pl: 0, all: 0, mix: 0 }, // index into SORTS; 0 keeps the list's own order
   zoom: 1, // index into ZOOM_BARS: 4 bars
   lanesOffset: 0, // Beat Lanes timing shift in ms (app: Prefs.lanesOffset)
   filter: { bpm: 0, key: 0, rating: 0, color: 0, match: 0, tags: new Set([tagByName('Peak').id]) },
@@ -614,7 +628,7 @@ const Row = {
   colhead: (left, right) => ({ kind: 'colhead', html: `<span>${esc(left)}</span><span>${esc(right)}</span>` }),
   nav: ({ icon: ic, label, sub, detail, go }) => ({ sel: true, cls: 'row-nav', select: go,
     html: `${ic ? `<span class="ic">${icon(ic)}</span>` : ''}<div class="main"><div class="t1">${esc(label)}</div>${sub ? `<div class="t2">${esc(sub)}</div>` : ''}</div>${detail != null ? `<span class="detail">${esc(detail)}</span>` : ''}<span class="chev">${icon('chev', 14)}</span>` }),
-  track: (tr, list, title) => ({ sel: true, cls: 'row-track', select: () => playFrom(list, tr, title),
+  track: (tr, list, title) => ({ sel: true, cls: 'row-track', tr, select: () => playFrom(list, tr, title),
     html: `${art(tr)}<div class="main"><div class="t1">${esc(tr.title)}${tr === state.track ? `<span class="playing-mark">${state.playing ? PLAY_SMALL : PAUSE_SMALL}</span>` : ''}</div><div class="t2">${inlineDot(tr.color)}${esc(tr.artist)}</div></div><div class="trk-meta"><span class="bpm">${tr.bpm}</span>${keyText(tr.key)}</div>` }),
   value: ({ label, opts, get, set, swatch }) => ({ sel: true, cls: 'row-value', editable: true,
     render: editing => { const o = opts(); return `<div class="main"><div class="t1">${esc(label)}</div></div><div class="val">${editing && get() > 0 ? '<span class="arr">‹</span>' : ''}${swatch && swatch(get()) ? `<span class="dot" style="--c:${swatch(get())}"></span>` : ''}<span>${esc(o[get()])}</span>${editing && get() < o.length - 1 ? '<span class="arr">›</span>' : ''}</div>`; },
@@ -626,11 +640,30 @@ const Row = {
   field: (label, valueHtml, cls = '') => ({ sel: true, cls: `row-field ${cls}`, html: `<span class="flabel">${esc(label)}</span><div class="fval">${valueHtml}</div>` }),
   hero: tr => ({ kind: 'hero', html: `${art(tr, 'art-hero')}<div class="main"><div class="hero-title">${esc(tr.title)}</div><div class="hero-sub">${esc(tr.artist)}</div><div>${stars(tr.rating)}</div></div>` }),
   cue: (tr, c) => ({ sel: true, cls: 'row-cue', select: () => push('cue', { track: tr.id, cue: c }),
-    html: `${chip(c)}<div class="main"><div class="t1">${esc(c.kind === 'hot' ? `Hot cue ${LETTERS[c.slot]} · ${c.name}` : `Memory · ${c.name}`)}</div></div><span class="ctime">${fmtTenth(c.t)}</span>` }),
+    html: `${chip(c)}<div class="main"><div class="t1">${esc((c.kind === 'hot' ? `Hot cue ${LETTERS[c.slot]}` : 'Memory') + (c.name ? ` · ${c.name}` : ''))}</div></div><span class="ctime">${fmtTenth(c.t)}</span>` }),
 };
 const RATING_LABELS = ['No rating', '★', '★★', '★★★', '★★★★', '★★★★★'];
 const CUE_COLOR_NAMES = ['Green', 'Aqua', 'Blue', 'Purple', 'Pink', 'Orange', 'Yellow', 'Red'];
-const edited = tr => { tr.edited = true; };
+// Save automatically (app: DeckActivity.autoSend, AUTO_SEND_MS): a run of edits goes into the export 3 s after the last one.
+const AUTO_SEND_MS = 3000;
+let autoTimer = 0;
+const autoSend = () => { if (!state.settings.auto) return; clearTimeout(autoTimer); autoTimer = setTimeout(() => sendEdits(true), AUTO_SEND_MS); };
+const edited = tr => { tr.edited = true; autoSend(); };
+// Save edits to the export: the app writes exportLibrary.db and the ANLZ cue lists (WriteBack.java); the mock only walks through its steps.
+function sendEdits(auto = false) {
+  if (!TRACKS.some(t => t.edited)) return;
+  if (state.send?.busy) { autoSend(); return; } // the app runs once more after the current run
+  const steps = ['Unlocking the export', 'Checking cues', 'Writing track changes', 'Saving the export'], n = TRACKS.filter(t => t.edited).length;
+  steps.forEach((st, i) => setTimeout(() => { state.send = { busy: true, status: st }; if (top().type === 'settings') refresh(); }, i * 500));
+  setTimeout(() => {
+    state.send = { busy: false, status: auto
+      ? `Saved to the export at ${clockText()}. Put the card in the computer and choose Update Collection in rekordbox.`
+      : `Saved: ${n} track${n === 1 ? '' : 's'} with new details. Now put the card in the computer and choose Update Collection in rekordbox.` };
+    if (top().type === 'settings') refresh();
+  }, steps.length * 500);
+}
+// Count plays (app: PlayerService.PLAY_COUNT_MS): once per load, after this much actual playing.
+const PLAY_COUNT_S = 30;
 
 /* ----- click-wheel text entry: wheel picks a character, Centre types it ----- */
 const CHARS = ['Done', '⌫', 'Space', ...'abcdefghijklmnopqrstuvwxyz', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', ...'0123456789', ...".,-!?'&()/:#"];
@@ -666,6 +699,7 @@ const totalMin = list => Math.round(list.reduce((a, t) => a + t.dur, 0) / 60);
 const VIEWS = {
   home: { title: () => 'Y1 Deck', items: () => [
     Row.nav({ icon: 'now', label: 'Now Playing', sub: `${state.track.title} · ${state.track.artist}`, go: () => push('nowplaying') }),
+    Row.nav({ icon: 'mix', label: 'Mixes Well', sub: 'Key fits, BPM within 6%', detail: mixesWell().length, go: () => push('tracklist', { src: 'mix' }) }),
     Row.nav({ icon: 'list', label: 'Playlists', go: () => push('playlists', { parent: 0 }) }),
     Row.nav({ icon: 'note', label: 'All Tracks', detail: TRACKS.length, go: () => push('tracklist', { src: 'all' }) }),
     Row.nav({ icon: 'tag', label: 'My Tags', detail: state.filter.tags.size ? `${state.filter.tags.size} on` : '', go: () => push('tags') }),
@@ -680,9 +714,9 @@ const VIEWS = {
       ? Row.nav({ icon: 'folder', label: p.name, detail: PLAYLISTS.filter(c => c.parent === p.id).length, go: () => push('playlists', { parent: p.id }) })
       : Row.nav({ label: p.name, detail: p.tracks.length, go: () => push('tracklist', { src: 'pl', id: p.id }) }));
   } },
-  tracklist: { title: v => listOf(v).title, items: v => {
+  tracklist: { title: v => listOf(v).title, group: (v, it) => it.tr ? trackGroup(v, it.tr) : null, items: v => {
     const { title, tracks, order } = listOf(v);
-    if (!tracks.length) return [Row.empty('This playlist is empty. Add tracks in rekordbox and export again.')];
+    if (!tracks.length) return [Row.empty(v.src === 'mix' ? 'Nothing in this export mixes with the loaded track.' : 'This playlist is empty. Add tracks in rekordbox and export again.')];
     return [sortRow(v), Row.colhead(`${tracks.length} tracks · ${totalMin(tracks)} min · ${order}`, 'BPM · Key'), ...tracks.map(t => Row.track(t, tracks, title))];
   } },
   tags: { title: () => 'My Tags', items: () => {
@@ -718,6 +752,9 @@ const VIEWS = {
       Row.sec('Playback'),
       Row.value({ label: 'Start at', opts: () => START_LABELS, get: () => s.start, set: i => { s.start = i; } }),
       Row.empty('First memory cue starts each track there, like auto cue on a CDJ. Tracks without a memory cue start at the beginning.'),
+      Row.value({ label: 'Count plays', opts: () => ['Off', 'On'], get: () => s.plays, set: i => { s.plays = i; } }),
+      Row.empty('On: a track that plays for 30 seconds counts as played. The count is saved to the export with the other edits.'),
+      Row.value({ label: 'Repeat', opts: () => REPEAT_LABELS, get: () => s.repeat, set: i => { s.repeat = i; } }),
       Row.sec('Buttons'),
       Row.value({ label: 'Wheel click', opts: () => CLICK_LABELS, get: () => s.click, set: i => { s.click = i; tick(true); } }),
       ...(s.click === 1 ? [
@@ -729,10 +766,13 @@ const VIEWS = {
       Row.sec('Library'),
       Row.field('Export', '/storage/sdcard1'),
       Row.field('Tracks', String(TRACKS.length)),
-      Row.action({ label: 'Read the export again', run: () => push('indexing') }),
+      Row.action({ label: 'Read the export again', run: () => { toast('Reading the export again'); setTimeout(() => toast(`${TRACKS.length} tracks ready`), 1500); } }),
       Row.sec('Edits on this player'),
       Row.field('Tracks', String(TRACKS.filter(t => t.edited).length)),
-      Row.empty('Rating, colour, comment, My Tags and cue changes are kept on the player. They are not written to the export, so rekordbox does not see them yet.'),
+      Row.action({ label: state.send?.busy ? 'Saving edits…' : 'Save edits to the export', disabled: state.send?.busy || !TRACKS.some(t => t.edited), run: sendEdits }),
+      Row.value({ label: 'Save automatically', opts: () => ['Off', 'On'], get: () => s.auto, set: i => { s.auto = i; autoSend(); } }),
+      ...(state.send ? [Row.empty(state.send.status)] : []),
+      Row.empty('Writes rating, colour, comment, cues and plays into the export; with Save automatically on, each change is saved a few seconds after you make it. Then put the card in the computer, right-click it in rekordbox and choose Update Collection. Automatic sync for the card is turned off, or rekordbox would overwrite the changes. Hot cue colours become the nearest of rekordbox\'s colours.'),
       Row.sec('About'),
       Row.field('Version', 'Y1 Deck 0.1'),
     ];
@@ -744,24 +784,16 @@ const VIEWS = {
       Row.sec('Your tags'),
       Row.value({ label: 'Rating', opts: () => RATING_LABELS, get: () => tr.rating, set: i => { tr.rating = i; edited(tr); } }),
       Row.value({ label: 'Colour', opts: () => ['None', ...COLORS.slice(1).map(c => c[0])], get: () => tr.color, set: i => { tr.color = i; edited(tr); }, swatch: i => i ? COLORS[i][1] : null }),
-      Row.nav({ label: 'My Tags', sub: names.length ? names.join(' · ') : 'None', go: () => push('trackTags', { track: tr.id }) }),
+      Row.field('My Tags', esc(names.join(' · '))), // read-only: rekordbox does not import My Tags (app: TrackInfoScreen)
       Row.nav({ label: 'Comment', sub: tr.comment || 'None', go: () => push('text', { title: 'Comment', initial: tr.comment, max: 120, save: t => { tr.comment = t; edited(tr); } }) }),
-      Row.sec(`Cues · ${tr.cues.length}`), ...tr.cues.map(c => Row.cue(tr, c)),
+      ...(tr === state.track ? [Row.sec(`Cues · ${tr.cues.length}`),
+        Row.nav({ label: 'Add a cue', sub: 'At the playhead, on the nearest beat', go: () => push('addCue', { track: tr.id, t: snapToBeat(tr, state.pos) }) }),
+        ...tr.cues.map(c => Row.cue(tr, c))] : []),
       Row.sec('From the analysis'),
       Row.field('Album', esc(tr.album)), Row.field('Genre', esc(tr.genre)), Row.field('Label', esc(tr.label)),
       Row.field('BPM', tr.bpm.toFixed(2)), Row.field('Key', keyText(tr.key, true)), Row.field('Length', fmt(tr.dur)),
-      Row.field('Format', esc(tr.format)), Row.field('Added', dateFmt(tr.added)),
+      Row.field('Format', esc(tr.format)), Row.field('Added', dateFmt(tr.added)), Row.field('Plays', String(tr.plays || 0)),
     ];
-  } },
-  trackTags: { title: () => 'My Tags', items: v => {
-    const tr = byId(v.track), rows = [];
-    for (const cat of [...TAG_CATS].reverse()) {
-      rows.push(Row.sec(cat.name));
-      for (const t of TAGS.filter(x => x.cat === cat.name)) rows.push(Row.toggle({ label: t.name, on: tr.tags.includes(t.id), toggle: () => {
-        const i = tr.tags.indexOf(t.id); i < 0 ? tr.tags.push(t.id) : tr.tags.splice(i, 1); edited(tr); refresh();
-      } }));
-    }
-    return rows;
   } },
   cue: { title: v => v.cue.kind === 'hot' ? `Hot cue ${LETTERS[v.cue.slot]}` : 'Memory cue', items: v => {
     const tr = byId(v.track), c = v.cue;
@@ -769,15 +801,34 @@ const VIEWS = {
       Row.action({ label: `Jump to ${fmtTenth(c.t)}`, run: () => jumpToCue(tr, c) }),
       Row.nav({ label: 'Name', sub: c.name || 'No name', go: () => push('text', { title: 'Cue name', initial: c.name, max: 24, save: t => { c.name = t; edited(tr); } }) }),
     ];
-    if (c.kind === 'hot') rows.push(Row.value({ label: 'Colour', opts: () => CUE_COLOR_NAMES, get: () => Math.max(0, CUE_COLORS.indexOf(c.color)), set: i => { c.color = CUE_COLORS[i]; edited(tr); }, swatch: i => CUE_COLORS[i] }));
+    // only a hot cue made here can be recoloured: rekordbox ignores a new colour on one it has (app: Deck.inExport)
+    if (c.kind === 'hot' && !c.added) rows.push(Row.field('Colour', 'Set in rekordbox'));
+    else if (c.kind === 'hot') rows.push(Row.value({ label: 'Colour', opts: () => CUE_COLOR_NAMES, get: () => Math.max(0, CUE_COLORS.indexOf(c.color)), set: i => { c.color = CUE_COLORS[i]; edited(tr); }, swatch: i => CUE_COLORS[i] }));
     rows.push(v.confirm
       ? Row.action({ label: 'Press Centre again to delete', danger: true, run: () => { tr.cues.splice(tr.cues.indexOf(c), 1); edited(tr); state.stack.pop(); render('back'); toast('Cue deleted'); } })
       : Row.action({ label: 'Delete cue', danger: true, run: () => { v.confirm = true; refresh(); } }));
     return rows;
   } },
+  // sets a memory cue or hot cue A–H at the time taken when the screen opened (app: AddCueScreen)
+  addCue: { title: v => `Add cue at ${fmtTenth(v.t)}`, items: v => {
+    const tr = byId(v.track), done = (c, text) => {
+      tr.cues.push(c); tr.cues.sort((a, b) => a.t - b.t || (a.kind === 'hot' ? -1 : 1)); edited(tr);
+      state.stack.pop(); render('back'); toast(`${chip(c)}${esc(text)} · ${fmt(c.t)}`);
+    };
+    const rows = [Row.action({ label: 'Memory cue', run: () => tr.cues.some(c => c.kind === 'mem' && Math.abs(c.t - v.t) < .05)
+      ? toast('There is a memory cue here already') : done({ kind: 'mem', t: v.t, name: '', color: MEM_COLOR }, 'Memory cue set') }), Row.sec('Hot cues')];
+    for (let slot = 0; slot < LETTERS.length; slot++) {
+      const used = tr.cues.find(c => c.kind === 'hot' && c.slot === slot);
+      rows.push(Row.action({ label: `Hot cue ${LETTERS[slot]}`, detail: used ? `Replaces ${used.name || fmt(used.t)}` : 'Free', run: () => {
+        if (used) tr.cues.splice(tr.cues.indexOf(used), 1);
+        done({ kind: 'hot', slot, t: v.t, name: '', color: CUE_COLORS[slot], added: true }, `Hot cue ${LETTERS[slot]} set`);
+      } }));
+    }
+    return rows;
+  } },
   text: { title: v => v.title, render: renderText, wheel: (v, dir) => { v.ci = (v.ci + dir * accel() + CHARS.length * 3) % CHARS.length; drawText(v); return true; }, centre: v => typeChar(v, CHARS[v.ci]), press: textPress },
   nowplaying: { title: () => 'Now Playing', render: renderNP, wheel: scrub, centre: () => push('info', { track: state.track.id }) },
-  indexing: { title: () => 'Re-reading export', render: renderIndexing, centre: () => {} },
+  indexing: { title: () => 'Y1 Deck', render: renderIndexing, centre: () => {}, press: (v, zone) => zone === 'menu' },
   noexport: { title: () => 'Y1 Deck', render: renderNoExport, centre: () => {} },
 };
 // the sort orders your export switches on (rekordbox Preferences > Browse), in its order
@@ -791,9 +842,9 @@ const SORTS = [
   ['Artist', (a, b) => a.artist.localeCompare(b.artist)],
   ['Album', (a, b) => a.album.localeCompare(b.album)],
 ];
-const sortScope = v => v.src === 'pl' ? 'pl' : 'all';
+const sortScope = v => v.src === 'pl' || v.src === 'mix' ? v.src : 'all';
 function sortRow(v) {
-  const scope = sortScope(v), first = scope === 'pl' ? 'Playlist order' : 'Title';
+  const scope = sortScope(v), first = { pl: 'Playlist order', mix: 'Closest BPM', all: 'Title' }[scope];
   return Row.value({ label: 'Sort', opts: () => [first, ...SORTS.slice(1).map(x => x[0])], get: () => state.sort[scope], set: i => { state.sort[scope] = i; } });
 }
 function sorted(v, list, fallback) {
@@ -803,29 +854,42 @@ function sorted(v, list, fallback) {
 function listOf(v) {
   if (v.src === 'pl') { const p = PLAYLISTS.find(x => x.id === v.id); return { title: p.name, ...sorted(v, plTracks(p), 'playlist order') }; }
   const byTitle = list => [...list].sort((a, b) => a.title.localeCompare(b.title));
+  if (v.src === 'mix') return { title: 'Mixes Well', ...sorted(v, mixesWell(), 'closest BPM first') };
   if (v.src === 'filter') return { title: 'Filtered', ...sorted(v, byTitle(filtered()), 'by title') };
   return { title: 'All Tracks', ...sorted(v, byTitle(TRACKS), 'by title') };
 }
+// key mixes with the loaded track and BPM within 6% of it, closest BPM first (app: TrackListScreen.mixesWell)
+function mixesWell() {
+  const cur = state.track;
+  return TRACKS.filter(t => t !== cur && compatible(t.key, cur.key) && Math.abs(t.bpm - cur.bpm) / cur.bpm <= .06)
+    .sort((a, b) => Math.abs(a.bpm - cur.bpm) - Math.abs(b.bpm - cur.bpm) || a.title.localeCompare(b.title));
+}
+// fast spins jump by group: first letter (title, artist, album), whole BPM or key, as the list is sorted (app: TrackListScreen.group)
+const initial = s => s && /\p{L}/u.test(s[0]) ? s[0].toUpperCase() : '#';
+function trackGroup(v, tr) {
+  const i = state.sort[sortScope(v)], by = i === 0 ? (sortScope(v) === 'all' ? 'Title' : null) : SORTS[i][0];
+  return { Title: initial(tr.title), Artist: initial(tr.artist), Album: initial(tr.album), BPM: String(Math.floor(tr.bpm)), Key: keyLabel(tr.key) }[by] ?? null;
+}
 const NOTES = {
-  home: ['Ordered by how often you reach for each one in a set: Now Playing first, then Playlists.', 'The Now Playing row shows the loaded track, so you can see what is playing without leaving the menu.', 'My Tags and Filter show how many filters are on.', 'Menu here takes you back to the player, so Menu flips between Now Playing and Home. Hold Menu on any screen to come back here.'],
+  home: ['Ordered by how often you reach for each one in a set: Now Playing first, then Playlists.', 'The Now Playing row shows the loaded track, so you can see what is playing without leaving the menu.', 'My Tags and Filter show how many filters are on.', 'Mixes Well lists the tracks whose key mixes with the loaded track and whose BPM is within 6% of it, closest BPM first, for picking the next track. The count updates when a new track loads.', 'Menu here takes you back to the player, so Menu flips between Now Playing and Home. Hold Menu on any screen to come back here.'],
   playlists: ['Mirrors your rekordbox playlist tree: folders first, then playlists in rekordbox order.', 'Track counts come straight from the export, so empty playlists are obvious before you open them.'],
-  tracklist: ['Each row shows artwork, title, artist with the track colour dot, BPM and key.', 'Keys that mix with the loaded track turn green, as on a CDJ-3000. Everything else stays grey.', 'Rows are 60 px tall with 20 px titles, so about five fit on the 2.4-inch screen and stay readable at arm\'s length.', 'The loaded track carries a small play or pause mark.', 'Centre loads the track and opens Now Playing. The list becomes the queue that holding Next and Prev moves through.', 'Sort is the first row: Centre, turn through the orders your export switched on, Centre. Playlists and the whole collection remember their own order.'],
+  tracklist: ['Each row shows artwork, title, artist with the track colour dot, BPM and key.', 'Keys that mix with the loaded track turn green, as on a CDJ-3000. Everything else stays grey.', 'Rows are 60 px tall with 20 px titles, so about five fit on the 2.4-inch screen and stay readable at arm\'s length.', 'The loaded track carries a small play or pause mark.', 'Centre loads the track and opens Now Playing. The list becomes the queue that holding Next and Prev moves through.', 'Sort is the first row: Centre, turn through the orders your export switched on, Centre. Playlists and the whole collection remember their own order.', 'Spin the wheel fast in a list of 12 tracks or more and it jumps a group at a time, with the group shown large in the middle: the first letter when sorted by title, artist or album, the whole BPM when sorted by BPM, the key when sorted by key. Playlist order and the other sorts move row by row. Try All Tracks: spin fast with the mouse wheel or ↓ held down.'],
   tags: ['Your My Tags, grouped by your rekordbox categories.', 'Centre ticks a tag, and the count at the top updates straight away.', 'My Tags and Filter share one filter, so tags, BPM and key combine.'],
   filter: ['Every value row works the same way: Centre to edit, turn the wheel to change it, Centre or Menu to finish.', 'BPM and Key can follow the loaded track. "Mixes with 8A" means 8A, 7A, 9A and 8B.', 'The result button stays at the top, one press away, and says when nothing matches.'],
-  nowplaying: ['Artwork from the export sits next to the title, as on a CDJ-3000. Track colour is the dot before the artist.', 'Detail waveform: 4 bars around the playhead by default, with a rekordbox-style beat grid (white beat lines, red bar lines). Hot cues are lettered flags; memory cues are red markers.', 'Zoom: hold Centre and press Prev/Next, or hold Centre and turn the wheel. Five steps from 2 to 32 bars; the level shows in the corner. Beat lines hide past 8 bars so the grid stays readable.', 'Overview laid out like a CDJ: memory cues as red triangles above, lettered hot cues below, a tick every minute, played part grey, white playhead triangle.', 'Turn the wheel to scrub by beats; spin fast to move by bars. The bottom-left corner of the waveform counts bar and beat (BAR 12.3), live while playing. Scrubbing and zooming make no click, as on an iPod.', 'Prev, Next and Play/Pause make no popup here: the screen already shows the cue, track and play state.', 'The info row shows your My Tags in place of a next-cue countdown, most useful category first: Situation, then Components, then Genre. The top bar shows the time.', 'A plain Centre press opens Track Info. It acts when you let go, so it never fires during a zoom.'],
-  info: ['What you can change sits at the top: rating, colour, My Tags and comment. Rating and colour edit in place (Centre, turn, Centre); My Tags and comment open their own screens.', 'Cues come next. Centre on a cue opens Jump, Name, Colour and Delete. Delete asks for a second press.', 'Analysis data (album, BPM, key, length, format) is listed last and is read-only.', 'Whether edits made here reach rekordbox through Update Collection is what the sync test in the other session is checking. Cues are the safe part.'],
-  trackTags: ['Ticks the My Tags for this one track, Situation first. Changes save as you tick.'],
-  cue: ['Jump is selected first, so Centre twice still jumps straight to the cue.', 'Delete needs a second Centre press; Menu backs out.'],
+  nowplaying: ['The cover from the export fills the left of the header at 124 px, as in rekordbox\'s player; the app reads the larger _m artwork for it. Title, artist with the track colour dot, your My Tags, then time, BPM and key sit beside it.', 'Detail waveform: 4 bars around the playhead by default, with a rekordbox-style beat grid (white beat lines, red bar lines). Hot cues are lettered flags; memory cues are red markers.', 'Zoom: hold Centre and press Prev/Next, or hold Centre and turn the wheel. Five steps from 2 to 32 bars; the level shows in the corner. Beat lines hide past 8 bars so the grid stays readable.', 'Overview laid out like a CDJ: memory cues as red triangles above, lettered hot cues below, a tick every minute, played part grey, white playhead triangle.', 'Turn the wheel to scrub by beats; spin fast to move by bars. The bottom-left corner of the waveform counts bar and beat (BAR 12.3), live while playing. Scrubbing and zooming make no click, as on an iPod.', 'Prev, Next and Play/Pause make no popup here: the screen already shows the cue, track and play state.', 'My Tags show as grey chips under the artist, in place of a next-cue countdown, so they never read as part of the title or artist. Chips that do not fit become +2 and so on. The most useful category comes first: Situation, then Components, then Genre. The top bar shows the clock.', 'A plain Centre press opens Track Info. It acts when you let go, so it never fires during a zoom.', 'App only: the queue, track and position are saved as you go. If Android closes the app, it opens again on this screen with the same track, paused where it was, and the same list as its queue.', 'App only: when an alarm or another app takes the sound for a moment, playback pauses and carries on by itself afterwards. A pause you make yourself stays paused.'],
+  info: ['What you can change sits at the top: rating, colour and comment. Rating and colour edit in place (Centre, turn, Centre); comment opens its own screen. My Tags only show: rekordbox does not take them from a device, so they are changed in rekordbox.', 'Cues come next, for the loaded track. Add a cue sets a memory or hot cue at the playhead. Centre on a cue opens Jump, Name, Colour and Delete. Delete asks for a second press.', 'Analysis data (album, BPM, key, length, format) is listed last and is read-only.', 'Whether edits made here reach rekordbox through Update Collection is what the sync test in the other session is checking. Cues are the safe part.'],
+  addCue: ['Sets a cue at the playhead, snapped to the nearest beat. The time is taken when this screen opens, so a playing track does not move it while you choose.', 'Memory cue, or hot cue A to H. A slot already in use says which cue it replaces.', 'The new cue appears on both waveforms straight away and is kept with your other edits on the player.'],
+  cue: ['Jump is selected first, so Centre twice still jumps straight to the cue.', 'Colour can be changed only on a hot cue made on the player. One that came from rekordbox shows Set in rekordbox: rekordbox ignores a new colour on a hot cue it already has.', 'Delete needs a second Centre press; Menu backs out.'],
   text: ['Typing on a click wheel: turn to pick a character, Centre types it. Prev deletes, Next adds a space.', 'Pick Done to save. Menu leaves without saving and says so.'],
-  settings: ['The same settings as the app on the player. Change one, then hold Menu and open Now Playing to compare.', 'Playhead: Centre, or Left at a quarter of the width so you see more of what is coming.', 'Start at: Beginning, or First memory cue (like auto cue on a CDJ). Pick a track from a playlist to see it.', 'Wheel click: with Sound on, Click sound and Click volume appear. Each sound previews as you turn through it, and they are the same sounds the app plays. The vibration options buzz on a phone; on a computer a quieter or louder thock stands in.', 'Hold Centre (Enter) for 0.6 s to turn the screen off. The first press after that only wakes it.'],
-  indexing: ['Appears once after each new export. The app reads export.pdb and exportExt.pdb, saves what it needs in its own index file, and opens from that on every later start, even after Android has closed it.', 'Music keeps playing while it reads. Menu cancels and keeps the previous index.'],
+  settings: ['The same settings as the app on the player. Change one, then hold Menu and open Now Playing to compare.', 'Playhead: Centre, or Left at a quarter of the width so you see more of what is coming.', 'Start at: Beginning, or First memory cue (like auto cue on a CDJ). Pick a track from a playlist to see it.', 'Wheel click: with Sound on, Click sound and Click volume appear. Each sound previews as you turn through it, and they are the same sounds the app plays. The vibration options buzz on a phone; on a computer a quieter or louder thock stands in.', 'Hold Centre (Enter) for 0.6 s to turn the screen off. The first press after that only wakes it.', 'Count plays: On adds one to the track\'s Plays (Track Info) once it has played for 30 seconds in all, pauses not counted; once per load.', 'Save edits to the export writes the edits into the export\'s Device Library Plus database and cue files, so rekordbox\'s Update Collection takes them. Plays go in as a play history, as a CDJ records them; rekordbox raises each track\'s play count and clears that history from the card. The mock only shows the steps.', 'Save automatically: On saves each change into the export 3 seconds after the last one, so the card is always ready for Update Collection.', 'Repeat: Whole list goes back to the first track after the last, and holding Next or Prev wraps round too. This track plays the same track again from its start point.'],
+  indexing: ['Appears only when the app has no index of its own for this export yet, usually the first start. The app reads export.pdb and exportExt.pdb, saves what it needs in its own index file, and opens from that on every later start, even after Android has closed it.', 'Menu waits here: there is no library to go back to until reading ends. When it is done the app opens Home, or Now Playing if a track is loaded.', 'A later export, or Read the export again in Settings, is read in the background: the library you have stays in use, and a popup says when the new one is ready.'],
   noexport: ['Shown when the player has no rekordbox export. It says what to do next, so you never land on an empty list.'],
 };
 const JUMPS = [
   ['Home', [['home']]], ['Playlists', [['home'], ['playlists', { parent: 0 }]]], ['Track list', [['home'], ['playlists', { parent: 0 }], ['tracklist', { src: 'pl', id: 2 }]]],
   ['My Tags', [['home'], ['tags']]], ['Filter', [['home'], ['filter']]], ['Now Playing', [['home'], ['nowplaying']]],
   ['Track Info', [['home'], ['nowplaying'], ['info', { track: 6 }]]], ['Settings', [['home'], ['settings']]],
-  ['Indexing', [['home'], ['settings'], ['indexing']]], ['No export', [['home'], ['noexport']]],
+  ['Indexing', [['home'], ['indexing']]], ['No export', [['home'], ['noexport']]],
 ];
 
 /* ================= tools ================= */
@@ -1246,7 +1310,10 @@ function updateSel(v) {
   if (row) {
     row.classList.add('sel');
     const pad = 30, rt = row.offsetTop, rb = rt + row.offsetHeight;
+    // first selectable row: scroll fully to the top; last: fully to the bottom, so notes before or
+    // after them are never left cut off where the wheel cannot reach them (app: ListScreen.scrollTarget)
     if (v.sel === v.items.findIndex(it => it.sel)) target = 0;
+    else if (v.sel === v.items.findLastIndex(it => it.sel)) target = list.scrollHeight - list.clientHeight;
     else if (rt - pad < target) target = rt - pad;
     else if (rb + pad > target + list.clientHeight) target = rb + pad - list.clientHeight;
   }
@@ -1268,18 +1335,27 @@ function moveSel(v, steps) {
 function renderNP() {
   const tr = state.track;
   bodyEl.innerHTML = `<div class="np">
-    <div class="np-head">${art(tr, 'art-np')}<div class="main"><div class="np-title">${esc(tr.title)}</div><div class="np-sub">${inlineDot(tr.color)}${esc(tr.artist)}</div></div></div>
+    <div class="np-head">${art(tr, 'art-np')}<div class="main"><div class="np-title">${esc(tr.title)}</div><div class="np-sub">${inlineDot(tr.color)}${esc(tr.artist)}</div>
+      <div class="np-tags">${tagNames(tr).map(n => `<span class="tagchip">${esc(n)}</span>`).join('') || '<span class="none">No My Tags</span>'}</div>
+      <div class="np-stats">
+        <div class="blk blk-time"><span class="lbl" id="npTL"></span><span class="big" id="npT"></span></div>
+        <div class="blk"><span class="lbl">BPM</span><span class="mv">${tr.bpm.toFixed(1)}</span></div>
+        <div class="blk"><span class="lbl">Key</span><span class="mv">${esc(keyLabel(tr.key))}</span></div>
+      </div></div></div>
     <div class="np-detail"><canvas id="cvD"></canvas><div class="playhead"></div></div>
-    <div class="np-info">
-      <div class="blk blk-time"><span class="lbl" id="npTL"></span><span class="big" id="npT"></span></div>
-      <div class="blk blk-tags"><span class="lbl">My Tag</span><span class="np-tags">${esc(tagNames(tr).join(' · ')) || '<span class="dimv">None</span>'}</span></div>
-      <div class="blk"><span class="lbl">BPM</span><span class="mv">${tr.bpm.toFixed(1)}</span></div>
-      <div class="blk"><span class="lbl">Key</span><span class="mv">${esc(keyLabel(tr.key))}</span></div>
-    </div>
     <div class="np-over"><canvas id="cvO"></canvas></div>
   </div>`;
-  np = { tr, d: prepCanvas($('#cvD'), 480, 160), o: prepCanvas($('#cvO'), 460, OV.mem + OV.wave + OV.tick + FLAG), t: $('#npT'), tl: $('#npTL'), last: {} };
+  np = { tr, d: prepCanvas($('#cvD'), 480, 132), o: prepCanvas($('#cvO'), 460, OV.mem + OV.wave + OV.tick + FLAG), t: $('#npT'), tl: $('#npTL'), last: {} };
+  fitTags($('.np-tags'));
   drawNP();
+}
+// drop the chips that do not fit, last first, and say how many with "+N" (app: NowPlayingScreen.layoutTags)
+function fitTags(box) {
+  const chips = [...box.querySelectorAll('.tagchip')];
+  const fits = () => box.lastElementChild.getBoundingClientRect().right <= box.getBoundingClientRect().right + .5;
+  if (!chips.length || fits()) return;
+  const more = document.createElement('span'); more.className = 'more'; box.append(more);
+  for (let n = 1; n <= chips.length; n++) { chips[chips.length - n].remove(); more.textContent = `+${n}`; if (n === chips.length || fits()) return; }
 }
 function setText(el, key, html) { if (np.last[key] !== html) { np.last[key] = html; el.innerHTML = html; } }
 function drawNP() {
@@ -1296,7 +1372,7 @@ function drawNP() {
 function renderIndexing(v) {
   v.start = performance.now();
   bodyEl.innerHTML = `<div class="msg"><span class="ic-big">${icon('usb', 30, 1.4)}</span><h2>Reading your rekordbox export</h2>
-    <p>Playlists, My Tags, cues and waveforms. This happens once after each new export.</p>
+    <p>Playlists, My Tags and sort orders.</p>
     <div class="progress"><span id="prog"></span></div><div class="count" id="progN"></div></div>`;
 }
 function tickIndexing(v, now) {
@@ -1321,9 +1397,11 @@ function back() {
   push('nowplaying'); // Menu on Home returns to the player, so Menu toggles player ⇄ Home
 }
 function goHome() { if (state.stack.length > 1) { state.stack.length = 1; render('back'); } }
-function load(tr, pos = 0) { state.track = tr; state.pos = pos; }
+function load(tr, pos = 0) { state.track = tr; state.pos = pos; state.played = 0; state.counted = false; }
 // where a track starts when it loads: 0, or its first memory cue (app: Prefs.startAt, Deck.findStart)
 const START_LABELS = ['Beginning', 'First memory cue'];
+// what happens when a track ends (app: Prefs.REPEAT_LABELS, PlayerService.skip and onCompletion)
+const REPEAT_LABELS = ['Off', 'Whole list', 'This track'];
 function startPos(tr) {
   if (state.settings.start !== 1) return 0;
   const mem = tr.cues.filter(c => c.kind === 'mem').map(c => c.t);
@@ -1335,17 +1413,23 @@ function playFrom(list, tr, title) {
   toast(`Playing from ${esc(title)}`);
 }
 function setPos(t) { state.pos = clamp(t, 0, state.track.dur - .05); }
+// the beat nearest t on the track's grid (app: AddCueScreen.snap)
+const snapToBeat = (tr, t) => clamp(tr.t0 + Math.round((t - tr.t0) / tr.beat) * tr.beat, 0, tr.dur - .05);
 function cueJump(dir) {
   const tr = state.track, pts = tr.cues.filter((c, i, a) => !a.some((o, j) => j < i && Math.abs(o.t - c.t) < .05));
   const target = dir > 0 ? pts.find(c => c.t > state.pos + .05) : [...pts].reverse().find(c => c.t < state.pos - .6);
-  if (target) { setPos(target.t); transportToast(`${chip(target)}${esc(target.kind === 'hot' ? target.name : 'Memory cue')} · ${fmt(target.t)}`); }
+  if (target) { setPos(target.t); transportToast(`${chip(target)}${esc(target.kind === 'hot' ? target.name || `Hot cue ${LETTERS[target.slot]}` : 'Memory cue')} · ${fmt(target.t)}`); }
   else if (dir < 0) { setPos(0); transportToast('Track start'); }
   else transportToast('No more cues in this track');
   afterTransport();
 }
 function trackSkip(dir, auto = false) {
-  const qi = state.qi + dir;
-  if (qi < 0 || qi >= state.queue.length) { if (!auto) transportToast(dir > 0 ? 'End of the list' : 'Start of the list'); return false; }
+  let qi = state.qi + dir;
+  const n = state.queue.length;
+  if (qi < 0 || qi >= n) {
+    if (state.settings.repeat !== 1 || !n) { if (!auto) transportToast(dir > 0 ? 'End of the list' : 'Start of the list'); return false; }
+    qi = (qi + n) % n; // Repeat: Whole list wraps round
+  }
   state.qi = qi; load(state.queue[qi], startPos(state.queue[qi]));
   transportToast(`${dir > 0 ? 'Next' : 'Previous'}: ${esc(state.track.title)}`);
   afterTransport();
@@ -1357,10 +1441,10 @@ function transportToast(html) { if (top().type !== 'nowplaying') toast(html); }
 function afterTransport() { renderStatus(); if (!np && top().items) refresh(); }
 function jumpToCue(tr, c) {
   load(tr, c.t); state.playing = true;
-  while (state.stack.length > 1 && ['info', 'cue', 'trackTags', 'text'].includes(top().type)) state.stack.pop();
+  while (state.stack.length > 1 && ['info', 'cue', 'text'].includes(top().type)) state.stack.pop();
   if (top().type !== 'nowplaying') state.stack.push({ type: 'nowplaying' });
   render('back');
-  toast(`${chip(c)}${esc(c.name)} · ${fmt(c.t)}`);
+  toast(`${chip(c)}${esc(c.name || fmt(c.t))}`); // app: CueScreen, Jump
 }
 let lastTick = 0, streak = 0;
 function accel() { const now = performance.now(); streak = now - lastTick < 90 ? Math.min(streak + 1, 40) : 0; lastTick = now; return streak > 14 ? 3 : streak > 6 ? 2 : 1; }
@@ -1467,7 +1551,25 @@ function turn(dir) {
   if (def.wheel) return def.wheel(v, dir);
   if (!v.items) return false;
   if (v.editing != null) { if (!v.items[v.editing].step(dir)) return false; refresh(); return true; }
-  return moveSel(v, dir * accel());
+  const steps = accel();
+  if (steps > 1 && def.group) { const j = jumpGroup(v, def, dir); if (j !== null) return j; }
+  return moveSel(v, dir * steps);
+}
+// lists with at least JUMP_MIN grouped rows move a group at a time on a fast spin (app: ListScreen.jump)
+const JUMP_MIN = 12, JUMP_SHOW_MS = 700;
+let jumpTimer;
+function jumpGroup(v, def, dir) {
+  const groups = v.items.map(it => def.group(v, it)), g = groups[v.sel];
+  if (g == null || groups.filter(x => x != null).length < JUMP_MIN) return null;
+  const start = i => { if (groups[i] == null) return -1; while (i > 0 && groups[i - 1] === groups[i]) i--; return i; };
+  let to = v.sel;
+  if (dir > 0) { const i = groups.findIndex((x, k) => k > v.sel && x != null && x !== g); if (i >= 0) to = i; }
+  else { const s0 = start(v.sel); to = s0 < v.sel ? s0 : s0 > 0 && start(s0 - 1) >= 0 ? start(s0 - 1) : s0; }
+  if (to === v.sel) return false;
+  v.sel = to; updateSel(v);
+  const el = $('#jumpLabel'); el.textContent = groups[to]; el.classList.add('show');
+  clearTimeout(jumpTimer); jumpTimer = setTimeout(() => el.classList.remove('show'), JUMP_SHOW_MS);
+  return true;
 }
 function centre() {
   const v = top(), def = VIEWS[v.type];
@@ -1582,7 +1684,7 @@ jumpEl.addEventListener('click', e => {
   $('#device').focus({ preventScroll: true });
 });
 function updateNotes(v) {
-  const label = { trackTags: 'Track Info', cue: 'Track Info', text: 'Track Info', home: 'Home', playlists: 'Playlists', tracklist: 'Track list', tags: 'My Tags', filter: 'Filter', nowplaying: 'Now Playing', info: 'Track Info', settings: 'Settings', indexing: 'Indexing', noexport: 'No export', tools: 'Tools', tap: 'Tools', pitch: 'Tools', metro: 'Tools', games: 'Games', match: 'Games', lanes: 'Games', guess: 'Games' }[v.type];
+  const label = { cue: 'Track Info', addCue: 'Track Info', text: 'Track Info', home: 'Home', playlists: 'Playlists', tracklist: 'Track list', tags: 'My Tags', filter: 'Filter', nowplaying: 'Now Playing', info: 'Track Info', settings: 'Settings', indexing: 'Indexing', noexport: 'No export', tools: 'Tools', tap: 'Tools', pitch: 'Tools', metro: 'Tools', games: 'Games', match: 'Games', lanes: 'Games', guess: 'Games' }[v.type];
   $('#notesTitle').textContent = `On this screen: ${(label === 'Tools' || label === 'Games') && v.type !== 'tools' && v.type !== 'games' ? VIEWS[v.type].title(v) : label}`;
   $('#notesList').innerHTML = NOTES[v.type].map(n => `<li>${esc(n)}</li>`).join('');
   jumpEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-current', String(JUMPS[b.dataset.j][0] === label)));
@@ -1754,7 +1856,15 @@ function frame(now) {
   syncReal();
   if (state.playing) {
     if (!state.track.real) state.pos += dt;
-    if (state.pos >= state.track.dur - .05 && !trackSkip(1, true)) { state.playing = false; state.pos = state.track.dur - .05; renderStatus(); }
+    state.played = (state.played || 0) + dt;
+    if (!state.counted && state.played >= PLAY_COUNT_S) {
+      state.counted = true;
+      if (state.settings.plays) { state.track.plays = (state.track.plays || 0) + 1; edited(state.track); }
+    }
+    if (state.pos >= state.track.dur - .05) {
+      if (state.settings.repeat === 2) load(state.track, startPos(state.track)); // Repeat: This track
+      else if (!trackSkip(1, true)) { state.playing = false; state.pos = state.track.dur - .05; renderStatus(); }
+    }
   }
   const v = top();
   if (clockText() !== lastClock) renderStatus();

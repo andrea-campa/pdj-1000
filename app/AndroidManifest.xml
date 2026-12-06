@@ -8,6 +8,7 @@
 
     <!-- Read the rekordbox export and music from the player's storage. No network access. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <!-- Keep the CPU awake while music plays with the screen off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Optional click on each wheel step. -->

@@ -20,11 +20,13 @@ import android.view.WindowManager;
 
 import java.io.File;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 import app.y1deck.export.ExportReader;
 import app.y1deck.export.IndexCache;
 import app.y1deck.export.Library;
+import app.y1deck.export.WriteBack;
 import app.y1deck.screens.ButtonSetupScreen;
 import app.y1deck.screens.MessageScreen;
 import app.y1deck.screens.NowPlayingScreen;
@@ -42,7 +44,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
     private Deck deck;
     private PlayerService player;
     private String loadedStamp;
-    private boolean loading;
+    private boolean loading, manual;
     private ButtonSetupScreen setup;
 
     private final ServiceConnection connection = new ServiceConnection() {
@@ -67,6 +69,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
         view = new DeckView(this);
         deck = new Deck(this, view, new Prefs(this), new Edits(this));
+        deck.edits.onSaved(this::autoSend);
         view.attach(deck);
         setContentView(view);
         view.requestFocus();
@@ -112,7 +115,8 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         final boolean saved = IndexCache.matches(index, stamp); // reads only the header
         loading = true;
         if (first && !saved) deck.reset(new MessageScreen(deck, MessageScreen.LOADING, null));
-        else if (!first) deck.toast("New export found. Reading it.");
+        else if (!first) deck.toast(manual ? "Reading the export again" : "New export found. Reading it."); // design/index.html: settings, Read the export again
+        manual = false;
         new Thread(() -> {
             Library lib = null;
             String error = null;
@@ -148,7 +152,67 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         }
     }
 
+    @Override public void sendEdits() { startSend(false); }
+
+    @Override public void autoSendChanged() { if (deck.prefs.autoSend()) autoSend(); }
+
+    /** How long after the last saved change "Save automatically" writes the export, so a run of edits goes out once. */
+    private static final long AUTO_SEND_MS = 3000;
+    private boolean sendAgain;
+    private final Runnable autoRun = () -> startSend(true);
+
+    /** Edits reached storage: with "Save automatically" on, write them into the export soon. */
+    private void autoSend() {
+        if (!deck.prefs.autoSend() || deck.edits.count() == 0) return;
+        main.removeCallbacks(autoRun);
+        main.postDelayed(autoRun, AUTO_SEND_MS);
+    }
+
+    private void startSend(final boolean auto) {
+        final Library lib = deck.library();
+        if (lib == null) return;
+        if (deck.sending) { sendAgain = true; return; } // changes made during a run go out right after it
+        deck.edits.flush();
+        final List<WriteBack.TrackEdit> list = deck.edits.forWriteBack(lib);
+        deck.sendProgress("Starting", true);
+        new Thread(() -> {
+            String status;
+            boolean failed = false;
+            try {
+                WriteBack.Result r = SendEdits.run(this, lib, list, deck.prefs, text -> main.post(() -> deck.sendProgress(text, true)));
+                main.post(() -> deck.edits.playsWritten(list));
+                if (auto) {
+                    status = "Saved to the export at " + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date())
+                            + ". Put the card in the computer and choose Update Collection in rekordbox.";
+                } else {
+                    status = r.infoChanged == 0 && r.cuesChanged == 0 && r.plays == 0
+                            ? "Nothing new to save. The export already has these edits."
+                            : "Saved: " + plural(r.infoChanged, "track") + " with new details, " + plural(r.cuesChanged, "track") + " with new cues"
+                              + (r.plays > 0 ? ", " + plural(r.plays, "play") : "") + "."
+                              + " Now put the card in the computer and choose Update Collection in rekordbox.";
+                }
+                if (r.notInExport > 0) status += " " + plural(r.notInExport, "edited track") + " not in this export.";
+            } catch (Exception e) {
+                status = "Not saved: " + (e.getMessage() == null ? e.toString() : e.getMessage());
+                failed = true;
+            }
+            final String done = status;
+            final boolean toast = auto && failed;
+            main.post(() -> {
+                deck.sendProgress(done, false);
+                if (toast) deck.toast("Edits not saved to the export");
+                if (sendAgain) {
+                    sendAgain = false;
+                    autoSend();
+                }
+            });
+        }, "send-edits").start();
+    }
+
+    private static String plural(int n, String what) { return n + " " + what + (n == 1 ? "" : "s"); }
+
     @Override public void reread() {
+        manual = loadedStamp != null;
         loadedStamp = loadedStamp == null ? null : "";
         reloadIfChanged();
     }
@@ -313,6 +377,9 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
 
     // ------------------------------------------------------------------ player events
 
-    @Override public void onPlayerChanged() { deck.redraw(); }
+    @Override public void onPlayerChanged() {
+        deck.takePlays();
+        deck.redraw();
+    }
     @Override public void onPlayerError(String message) { deck.toast(message); }
 }

@@ -39,6 +39,21 @@ public final class Deck {
         void previewClick();
         /** Turns the screen off; music keeps playing and any button turns it back on. */
         void screenOff();
+        /** Writes the edits into the export in the background, reporting through {@link #sendStatus}. */
+        void sendEdits();
+        /** "Save automatically" was turned on or off. */
+        void autoSendChanged();
+    }
+
+    /** "Save edits to the export": what it is doing or how it ended (null before the first run), and whether it runs now. */
+    public String sendStatus;
+    public boolean sending;
+
+    void sendProgress(String status, boolean stillSending) {
+        sendStatus = status;
+        sending = stillSending;
+        if (top() instanceof app.y1deck.ui.ListScreen) ((app.y1deck.ui.ListScreen) top()).refresh();
+        redraw();
     }
 
     private static final long CENTRE_HOLD_MS = 600;
@@ -93,16 +108,32 @@ public final class Deck {
     void setPlayer(PlayerService p) {
         player = p;
         p.setStartPoint(this::findStart);
-        if (library != null) p.setLibrary(library);
+        p.setRepeat(prefs.repeat());
+        if (library != null) {
+            p.setLibrary(library); // may bring back the last queue and track (PlayerService.restore)
+            if (p.track() != null && stack.size() == 1 && top() instanceof HomeScreen) push(new NowPlayingScreen(this));
+        }
         redraw();
     }
 
     void setLibrary(Library lib) {
         library = lib;
         edits.apply(lib);
+        takePlays();
         art.clear();
         analysed = null;
         if (player != null) player.setLibrary(lib);
+    }
+
+    /** Adds plays the player service counted (Prefs.pendingPlays) to the edits. */
+    void takePlays() {
+        if (library == null) return;
+        String pending = prefs.takePendingPlays();
+        if (pending.isEmpty()) return;
+        for (String path : pending.split("\n")) {
+            Track t = library.trackAt(path);
+            if (t != null) edits.countPlay(t);
+        }
     }
 
     /** Artwork for rows; null until decoded. */
@@ -169,6 +200,15 @@ public final class Deck {
     public List<Cue> cues() {
         analysis();
         return cues;
+    }
+
+    /**
+     * Whether the cue is in the export's analysis files as the track was loaded, so rekordbox has
+     * it: rekordbox ignores a new colour on such a hot cue, so the player does not offer one.
+     */
+    public boolean inExport(Cue c) {
+        for (Cue x : analysis().cues) if (x.slot == c.slot && x.timeMs == c.timeMs && x.loopMs == c.loopMs) return true;
+        return false;
     }
 
     public void cuesEdited() {

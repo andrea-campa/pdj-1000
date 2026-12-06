@@ -21,13 +21,14 @@ import java.util.concurrent.Executors;
 
 import app.y1deck.export.Cue;
 import app.y1deck.export.Library;
-import app.y1deck.export.Tag;
 import app.y1deck.export.Track;
+import app.y1deck.export.WriteBack;
 
 /**
- * Edits made on the player: rating, colour, comment, My Tags and cues. They live in
- * the app's private storage, keyed by file path so they survive a new export, and
- * are laid over the export when it loads. The export itself is never modified.
+ * Edits made on the player: rating, colour, comment, cues and plays. They live
+ * in the app's private storage, keyed by file path so they survive a new export, and
+ * are laid over the export when it loads. The export is only written when the user
+ * chooses "Save edits to the export" ({@link SendEdits}, {@link app.y1deck.export.WriteBack}).
  */
 public final class Edits {
     private static final Charset UTF8 = Charset.forName("UTF-8");
@@ -39,6 +40,10 @@ public final class Edits {
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private final Runnable save = this::flush;
     private boolean dirty;
+    private Runnable onSaved;
+
+    /** Called on the main thread after edits reach storage (for "Save automatically"). */
+    void onSaved(Runnable r) { onSaved = r; }
 
     Edits(Context context) {
         file = new AtomicFile(new File(context.getFilesDir(), "edits.json"));
@@ -52,8 +57,12 @@ public final class Edits {
 
     public int count() { return root.length(); }
 
-    /** Applies stored rating, colour, comment and tags to the freshly read library. */
+    /**
+     * Applies stored rating, colour, comment and plays to the freshly read library. My Tags stored
+     * by older versions are dropped: rekordbox does not import them, so the player no longer edits them.
+     */
     public void apply(Library lib) {
+        dropTags();
         for (Iterator<String> it = root.keys(); it.hasNext(); ) {
             String path = it.next();
             Track t = lib.trackAt(path);
@@ -62,29 +71,89 @@ public final class Edits {
             if (e.has("rating")) t.rating = clamp(e.optInt("rating"), 0, 5);
             if (e.has("color")) t.color = clamp(e.optInt("color"), 0, 8);
             if (e.has("comment")) t.comment = e.optString("comment");
-            JSONArray tags = e.optJSONArray("tags");
-            if (tags != null) {
-                t.tags.clear();
-                for (int i = 0; i < tags.length(); i++) {
-                    Tag tag = lib.tag(tags.optInt(i));
-                    if (tag != null) t.tags.add(tag);
-                }
-            }
+            if (e.has("plays")) t.playCount = Math.max(t.playCount, e.optInt("plays"));
         }
     }
 
-    /** Records the track's current rating, colour, comment and tags. */
+    /** Removes My Tags edits stored by older versions, and entries left with nothing else. */
+    private void dropTags() {
+        List<String> paths = new ArrayList<String>();
+        for (Iterator<String> it = root.keys(); it.hasNext(); ) paths.add(it.next());
+        boolean changed = false;
+        for (String path : paths) {
+            JSONObject e = root.optJSONObject(path);
+            if (e == null || !e.has("tags")) continue;
+            e.remove("tags");
+            if (e.length() == 0) root.remove(path);
+            changed = true;
+        }
+        if (changed) write();
+    }
+
+    /** Records the track's current rating, colour and comment. */
     public void saveTrack(Track t) {
         try {
             JSONObject e = entry(t);
             e.put("rating", t.rating).put("color", t.color).put("comment", t.comment);
-            JSONArray tags = new JSONArray();
-            for (Tag tag : t.tags) tags.put(tag.id);
-            e.put("tags", tags);
             write();
         } catch (JSONException ignored) {
             // values are primitives and strings: cannot fail
         }
+    }
+
+    /**
+     * One more play of the track (only when "Count plays" is on): "plays" is the count shown,
+     * "newPlays" the plays not yet written to the export.
+     */
+    public void countPlay(Track t) {
+        try {
+            t.playCount++;
+            JSONObject e = entry(t);
+            e.put("plays", t.playCount).put("newPlays", e.optInt("newPlays") + 1);
+            write();
+        } catch (JSONException ignored) {
+            // cannot fail for an int
+        }
+    }
+
+    /** Every stored edit of a track in the library, as WriteBack takes them. */
+    public List<WriteBack.TrackEdit> forWriteBack(Library lib) {
+        List<WriteBack.TrackEdit> out = new ArrayList<WriteBack.TrackEdit>();
+        for (Iterator<String> it = root.keys(); it.hasNext(); ) {
+            String path = it.next();
+            Track t = lib.trackAt(path);
+            JSONObject e = root.optJSONObject(path);
+            if (t == null || e == null) continue;
+            WriteBack.TrackEdit w = new WriteBack.TrackEdit(path);
+            if (e.has("rating")) w.rating = t.rating;
+            if (e.has("color")) w.color = t.color;
+            if (e.has("comment")) w.comment = t.comment == null ? "" : t.comment;
+            w.newPlays = Math.max(0, e.optInt("newPlays"));
+            if (e.has("cues")) {
+                w.cues = cues(t);
+                w.analysis = lib.resolve(t.analyzePath);
+                w.bpm = t.bpm();
+            }
+            out.add(w);
+        }
+        return out;
+    }
+
+    /** After a successful write-back: those plays are in the export now (plays counted meanwhile stay). */
+    public void playsWritten(List<WriteBack.TrackEdit> written) {
+        boolean changed = false;
+        for (WriteBack.TrackEdit w : written) {
+            JSONObject e = root.optJSONObject(w.path);
+            if (e == null || w.newPlays <= 0) continue;
+            try {
+                int left = Math.max(0, e.optInt("newPlays") - w.newPlays);
+                if (left == 0) e.remove("newPlays"); else e.put("newPlays", left);
+                changed = true;
+            } catch (JSONException ignored) {
+                // cannot fail for an int
+            }
+        }
+        if (changed) write();
     }
 
     /** Stored cues for a track, or null to use the analysis file's. */
@@ -124,7 +193,7 @@ public final class Edits {
 
     /**
      * Saves soon, off the main thread: changes within SAVE_DELAY_MS go out in one write, so
-     * ticking several tags or turning through ratings never waits on the SD card.
+     * turning through ratings or colours never waits on the SD card.
      */
     private void write() {
         dirty = true;
@@ -144,6 +213,7 @@ public final class Edits {
                 out = file.startWrite();
                 out.write(bytes);
                 file.finishWrite(out);
+                if (onSaved != null) main.post(onSaved);
             } catch (IOException e) {
                 if (out != null) file.failWrite(out);
             }

@@ -151,6 +151,7 @@ public final class Ui {
                 path.addRect(2.5f, 9, 7, 13.5f, Path.Direction.CW); path.addRect(9, 9, 13.5f, 13.5f, Path.Direction.CW); break;
             case "games": path.addRoundRect(new android.graphics.RectF(1.5f, 4.5f, 14.5f, 11.5f), 3, 3, Path.Direction.CW);
                 line(4.5f, 8, 7, 8); line(5.75f, 6.75f, 5.75f, 9.25f); path.addCircle(11, 7, 0.6f, Path.Direction.CW); path.addCircle(12, 9, 0.6f, Path.Direction.CW); break;
+            case "mix": path.addCircle(6, 8, 4.5f, Path.Direction.CW); path.addCircle(10, 8, 4.5f, Path.Direction.CW); break;
             case "chev": path.moveTo(6, 3); path.lineTo(11, 8); path.lineTo(6, 13); break;
             case "check": path.moveTo(3.5f, 8.5f); path.lineTo(6.5f, 11.5f); path.lineTo(12.5f, 4.5f); break;
             case "usb": line(8, 1.5f, 8, 11.5f); path.moveTo(5, 4.5f); path.lineTo(8, 1.5f); path.lineTo(11, 4.5f);

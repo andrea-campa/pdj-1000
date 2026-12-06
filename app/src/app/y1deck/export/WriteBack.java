@@ -1,0 +1,260 @@
+package app.y1deck.export;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.charset.Charset;
+import java.security.GeneralSecurityException;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Writes the player's edits into the export so that rekordbox's own Update Collection
+ * (right-click the device) takes them into the collection. Tested against rekordbox 7:
+ *
+ *  - rating, colour and comment: the track's row in exportLibrary.db (Device Library Plus),
+ *    marked with hasModified = 1 and a higher informationUpdateCount;
+ *  - plays: one row per play in the device history (history, history_content), the way a CDJ
+ *    records them. rekordbox raises the play count for each and then empties the history on the
+ *    card, so a play is counted once. It ignores djPlayCount;
+ *  - cues: the cue lists in ANLZ0000.DAT/.EXT ({@link CueLists}), with a higher cueUpdateCount:
+ *    memory cues, loops and hot cues A to H with their names; a hot cue colour comes in as the
+ *    nearest of rekordbox's palette. rekordbox ignores a colour change alone on a hot cue it
+ *    already has (same slot and time), so a recolour on the player stays on the player;
+ *  - AutomaticSync="0" in playlists3*.sync, or rekordbox exports to the card as soon as it is
+ *    plugged in and overwrites everything written here.
+ *
+ * export.pdb is not touched: rekordbox ignores it for this and rewrites it after updating.
+ * My Tags are not written: rekordbox does not take them from a device.
+ *
+ * The database is decrypted into {@code work}, edited there through {@link Opener} (Android's
+ * SQLite on the player, anything else in tests), encrypted again, checked, and only then put
+ * in place of the original. Cue files are written last, so a failure part way leaves at worst
+ * a counter that makes rekordbox read unchanged cues again.
+ */
+public final class WriteBack {
+    private WriteBack() {}
+
+    public interface Database {
+        /** Runs an UPDATE or INSERT and returns the number of rows it changed. */
+        int update(String sql, Object... args) throws IOException;
+        /** Runs a query and returns the first column of its first row as a number, or -1 for no row. */
+        long query(String sql, Object... args) throws IOException;
+        void close() throws IOException;
+    }
+
+    public interface Opener { Database open(File plain) throws IOException; }
+
+    /** Keeps derived keys between runs: deriving them takes many seconds on the player. */
+    public interface KeyCache {
+        SqlCipher.Keys get(byte[] salt);
+        void put(SqlCipher.Keys keys);
+    }
+
+    public interface Progress { void step(String text); }
+
+    /** One track's edits. Null fields are left as they are in the export. */
+    public static final class TrackEdit {
+        public final String path;
+        public Integer rating, color;
+        /** Plays on the player not yet written to the export. */
+        public int newPlays;
+        public String comment;
+        /** The full cue list wanted, or null to leave cues alone. */
+        public List<Cue> cues;
+        /** ANLZ0000.DAT of the track (needed for cues). */
+        public File analysis;
+        public float bpm;
+
+        public TrackEdit(String path) { this.path = path; }
+    }
+
+    public static final class Result {
+        public int tracks, infoChanged, cuesChanged, plays, notInExport;
+    }
+
+    public static File database(File root) { return new File(root, "PIONEER/rekordbox/exportLibrary.db"); }
+
+    public static Result run(File root, List<TrackEdit> edits, File work, Opener opener, KeyCache cache, Progress progress)
+            throws IOException, GeneralSecurityException {
+        File db = database(root);
+        if (!db.isFile()) {
+            throw new IOException("This export has no Device Library Plus database. Export again from rekordbox 6.8 or later with Device Library Plus on.");
+        }
+        File wal = new File(db.getPath() + "-wal"), shm = new File(db.getPath() + "-shm");
+        if (!work.isDirectory() && !work.mkdirs()) throw new IOException("No room to work in");
+        File plain = new File(work, "library.db"), verify = new File(work, "verify.db");
+        clean(plain, verify);
+
+        progress.step("Unlocking the export");
+        byte[] salt = SqlCipher.salt(db);
+        SqlCipher.Keys keys = cache.get(salt);
+        if (keys == null) {
+            keys = SqlCipher.derive(salt, SqlCipher.passphrase());
+            cache.put(keys);
+        }
+        SqlCipher.decrypt(db, wal, plain, keys); // rekordbox leaves a fresh export mostly in the log
+
+        // work out which cue lists change, before anything on the card does
+        progress.step("Checking cues");
+        List<TrackEdit> cueTracks = new ArrayList<TrackEdit>();
+        List<List<CueLists.Entry>> cueLists = new ArrayList<List<CueLists.Entry>>();
+        for (TrackEdit e : edits) {
+            if (e.cues == null || e.analysis == null || !e.analysis.isFile()) continue;
+            File ext = Analysis.sibling(e.analysis, "EXT");
+            if (!ext.isFile()) continue;
+            List<CueLists.Entry> entries = CueLists.merge(CueLists.read(ext), e.cues, e.bpm);
+            if (CueLists.changes(e.analysis, ext, entries)) {
+                cueTracks.add(e);
+                cueLists.add(entries);
+            }
+        }
+
+        progress.step("Writing track changes");
+        Result r = new Result();
+        byte[] modes = header(plain, 18, 2); // the journal mode, which an opener may change (Android's SQLite does)
+        Database d = opener.open(plain);
+        long history = -1, playNo = 0; // the history the plays go into, made when the first one comes
+        try {
+            for (TrackEdit e : edits) {
+                String path = rowPath(d, e.path);
+                if (path == null) { r.notInExport++; continue; }
+                r.tracks++;
+                boolean info = false;
+                if (e.rating != null || e.color != null || e.comment != null) {
+                    info |= d.update("UPDATE content SET rating = coalesce(?, rating), color_id = coalesce(?, color_id), djComment = coalesce(?, djComment),"
+                            + " hasModified = 1, informationUpdateCount = coalesce(informationUpdateCount, 0) + 1"
+                            + " WHERE path = ? AND (rating IS NOT coalesce(?, rating) OR color_id IS NOT coalesce(?, color_id) OR djComment IS NOT coalesce(?, djComment))",
+                            e.rating, e.color, e.comment, path, e.rating, e.color, e.comment) > 0;
+                }
+                if (info) r.infoChanged++;
+                if (e.newPlays > 0) {
+                    long content = d.query("SELECT content_id FROM content WHERE path = ?", path);
+                    if (history < 0) {
+                        history = d.query("SELECT coalesce(max(history_id), 0) + 1 FROM history");
+                        long seq = d.query("SELECT coalesce(max(sequenceNo), 0) + 1 FROM history");
+                        d.update("INSERT INTO history (history_id, sequenceNo, name, attribute, history_id_parent) VALUES (?, ?, ?, 0, 0)",
+                                history, seq, "Y1 Deck");
+                        playNo = d.query("SELECT coalesce(max(sequenceNo), 0) FROM history_content WHERE history_id = ?", history);
+                    }
+                    for (int i = 0; i < e.newPlays; i++) {
+                        d.update("INSERT INTO history_content (history_id, content_id, sequenceNo) VALUES (?, ?, ?)", history, content, ++playNo);
+                    }
+                    r.plays += e.newPlays;
+                }
+                if (cueTracks.contains(e)) {
+                    d.update("UPDATE content SET hasModified = 1, cueUpdateCount = coalesce(cueUpdateCount, 0) + 1 WHERE path = ?", path);
+                }
+            }
+        } finally {
+            d.close();
+        }
+        File plainWal = new File(plain.getPath() + "-wal");
+        if (plainWal.length() > 0) throw new IOException("The database was not written out fully");
+        putHeader(plain, 18, modes);
+
+        if (r.infoChanged > 0 || r.plays > 0 || !cueTracks.isEmpty()) {
+            progress.step("Saving the export");
+            File tmp = new File(db.getPath() + ".y1tmp");
+            SqlCipher.encrypt(plain, tmp, keys);
+            SqlCipher.decrypt(tmp, verify, keys); // every page must check out before it replaces the original
+            replace(tmp, db);
+            // the new file already holds everything the log had; left in place, the log would be replayed over it
+            if (wal.exists() && !wal.delete()) throw new IOException("Could not remove the old database log");
+            shm.delete();
+        }
+
+        for (int i = 0; i < cueTracks.size(); i++) {
+            progress.step("Writing cues " + (i + 1) + " of " + cueTracks.size());
+            TrackEdit e = cueTracks.get(i);
+            if (CueLists.write(e.analysis, Analysis.sibling(e.analysis, "EXT"), cueLists.get(i))) r.cuesChanged++;
+        }
+
+        turnOffAutomaticSync(root);
+        clean(plain, verify);
+        return r;
+    }
+
+    /**
+     * The track's path as the database spells it, or null if it has no row. export.pdb and
+     * exportLibrary.db may store accented names in different Unicode forms, so both are tried.
+     */
+    private static String rowPath(Database d, String path) throws IOException {
+        for (String p : new String[] { path, Normalizer.normalize(path, Normalizer.Form.NFC), Normalizer.normalize(path, Normalizer.Form.NFD) }) {
+            if (d.update("UPDATE content SET path = path WHERE path = ?", p) > 0) return p;
+        }
+        return null;
+    }
+
+    /** Sets AutomaticSync="0" in the card's sync settings (rekordbox otherwise overwrites the card on insert). */
+    static void turnOffAutomaticSync(File root) throws IOException {
+        Charset utf8 = Charset.forName("UTF-8");
+        for (String name : new String[] { "playlists3.sync", "playlists3Plus.sync" }) {
+            File f = new File(root, "PIONEER/rekordbox/" + name);
+            if (!f.isFile() || f.length() > 1 << 20) continue;
+            byte[] b = new byte[(int) f.length()];
+            FileInputStream in = new FileInputStream(f);
+            try {
+                int n = 0;
+                while (n < b.length) {
+                    int got = in.read(b, n, b.length - n);
+                    if (got < 0) break;
+                    n += got;
+                }
+            } finally {
+                in.close();
+            }
+            String s = new String(b, utf8);
+            if (!s.contains("AutomaticSync=\"1\"")) continue;
+            File tmp = new File(f.getPath() + ".y1tmp");
+            FileOutputStream out = new FileOutputStream(tmp);
+            try {
+                out.write(s.replace("AutomaticSync=\"1\"", "AutomaticSync=\"0\"").getBytes(utf8));
+                out.getFD().sync();
+            } finally {
+                out.close();
+            }
+            replace(tmp, f);
+        }
+    }
+
+    private static byte[] header(File f, int at, int n) throws IOException {
+        byte[] b = new byte[n];
+        RandomAccessFile r = new RandomAccessFile(f, "r");
+        try {
+            r.seek(at);
+            r.readFully(b);
+        } finally {
+            r.close();
+        }
+        return b;
+    }
+
+    private static void putHeader(File f, int at, byte[] b) throws IOException {
+        RandomAccessFile r = new RandomAccessFile(f, "rw");
+        try {
+            r.seek(at);
+            r.write(b);
+        } finally {
+            r.close();
+        }
+    }
+
+    static void replace(File tmp, File target) throws IOException {
+        if (tmp.renameTo(target)) return;
+        // FAT on older kernels will not rename over an existing file
+        if (!target.delete() || !tmp.renameTo(target)) throw new IOException("Could not replace " + target.getName());
+    }
+
+    private static void clean(File... files) {
+        for (File f : files) {
+            f.delete();
+            new File(f.getPath() + "-wal").delete();
+            new File(f.getPath() + "-shm").delete();
+            new File(f.getPath() + "-journal").delete();
+        }
+    }
+}

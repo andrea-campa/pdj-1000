@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Binder;
@@ -67,6 +68,41 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     private StartPoint startPoint;
     private boolean startKnown = true;
     private int loadSeq;
+    /** Paused for a call or alarm (transient focus loss): play again when focus comes back. */
+    private boolean resumeOnFocus;
+    private int repeat = REPEAT_OFF;
+    public static final int REPEAT_OFF = 0, REPEAT_LIST = 1, REPEAT_TRACK = 2;
+
+    // The queue and place, kept so a restart picks up where it was (design/index.html: NOTES.nowplaying).
+    // The queue can be thousands of paths, so it is written only when it changes; the place often.
+    private static final long SAVE_PLACE_MS = 10_000;
+    private SharedPreferences resumeQueue, resumePlace;
+    private boolean restored;
+    private final Runnable savePlaceLater = new Runnable() {
+        @Override public void run() {
+            savePlace();
+            if (playing) main.postDelayed(this, SAVE_PLACE_MS);
+        }
+    };
+
+    // Play counting (design/index.html: PLAY_COUNT_MS, settings.plays): a track counts once per
+    // load after this much actual playing, wherever in the track and however often paused.
+    static final long PLAY_COUNT_MS = 30_000;
+    private long playedMs, playingSince;
+    private boolean counted;
+    private Prefs prefs;
+    private final Runnable countPlay = new Runnable() {
+        @Override public void run() {
+            if (!playing || counted || track == null) return;
+            long ms = playedMs + SystemClock.elapsedRealtime() - playingSince;
+            if (ms < PLAY_COUNT_MS) { main.postDelayed(this, PLAY_COUNT_MS - ms); return; }
+            counted = true;
+            if (prefs.countPlays()) {
+                prefs.addPendingPlay(track.filePath);
+                changed();
+            }
+        }
+    };
 
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { if (playing) toggle(); }
@@ -75,6 +111,9 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     @Override public void onCreate() {
         super.onCreate();
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        prefs = new Prefs(this);
+        resumeQueue = getSharedPreferences("resume_queue", MODE_PRIVATE);
+        resumePlace = getSharedPreferences("resume_place", MODE_PRIVATE);
         audio.registerMediaButtonEventReceiver(new ComponentName(this, MediaButtonReceiver.class));
     }
 
@@ -89,6 +128,8 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     }
 
     @Override public void onDestroy() {
+        savePlace();
+        main.removeCallbacks(savePlaceLater);
         release();
         audio.unregisterMediaButtonEventReceiver(new ComponentName(this, MediaButtonReceiver.class));
         audio.abandonAudioFocus(this);
@@ -100,6 +141,11 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
 
     public void setLibrary(Library lib) {
         library = lib;
+        if (track == null && !restored) {
+            restored = true;
+            restore(lib);
+            return;
+        }
         if (track != null && lib.trackAt(track.filePath) == null) {
             release();
             track = null;
@@ -141,16 +187,56 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         if (list.isEmpty() || at < 0 || at >= list.size()) return;
         queue = new ArrayList<Track>(list);
         index = at;
+        saveQueue();
         load(queue.get(at), startMs, true);
     }
 
-    /** Moves through the queue. Returns false at either end. */
+    /** Settings, Repeat: what happens at the end of a track (design/index.html: settings.repeat). */
+    public void setRepeat(int r) { repeat = r; }
+
+    /** Moves through the queue. Returns false at either end; with Repeat on the whole list it wraps round. */
     public boolean skip(int dir) {
-        int i = index + dir;
-        if (i < 0 || i >= queue.size()) return false;
+        int i = index + dir, n = queue.size();
+        if (i < 0 || i >= n) {
+            if (repeat != REPEAT_LIST || n == 0) return false;
+            i = (i + n) % n;
+        }
         index = i;
         load(queue.get(i), 0, playing());
         return true;
+    }
+
+    /** Writes the queue (file paths, one per line) on a background thread of SharedPreferences. */
+    private void saveQueue() {
+        StringBuilder b = new StringBuilder();
+        for (Track t : queue) b.append(t.filePath).append('\n');
+        resumeQueue.edit().putString("paths", b.toString()).apply();
+    }
+
+    /** Writes which track of the queue is loaded and where it is. Cheap: two numbers. */
+    private void savePlace() {
+        if (resumePlace == null) return;
+        if (track == null) { resumePlace.edit().clear().apply(); return; }
+        resumePlace.edit().putInt("index", index).putString("path", track.filePath).putInt("ms", positionMs()).apply();
+    }
+
+    /** Loads the saved queue and track, paused where it was. Tracks no longer in the export are left out. */
+    private void restore(Library lib) {
+        String path = resumePlace.getString("path", null);
+        Track t = path == null ? null : lib.trackAt(path);
+        if (t == null) { changed(); return; }
+        List<Track> q = new ArrayList<Track>();
+        for (String p : resumeQueue.getString("paths", "").split("\n")) {
+            Track n = p.isEmpty() ? null : lib.trackAt(p);
+            if (n != null) q.add(n);
+        }
+        int at = resumePlace.getInt("index", -1);
+        if (at < 0 || at >= q.size() || q.get(at) != t) at = q.indexOf(t);
+        if (at < 0) { q.clear(); q.add(t); at = 0; }
+        queue = q;
+        index = at;
+        // at least 1 ms, so the start point (first memory cue) does not move a track that was resumed
+        load(t, Math.max(1, resumePlace.getInt("ms", 0)), false);
     }
 
     public void toggle() {
@@ -173,6 +259,8 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     private void load(Track t, int startMs, boolean autoplay) {
         release();
         track = t;
+        playedMs = 0;
+        counted = false;
         startAt = Math.max(0, startMs);
         wantPlay = autoplay;
         File f = library == null ? null : library.resolve(t.filePath);
@@ -201,6 +289,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
             main.postDelayed(() -> startFound(seq, 0), START_WAIT_MS);
             startPoint.find(t, ms -> startFound(seq, ms));
         }
+        savePlace();
         changed();
     }
 
@@ -232,6 +321,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     }
 
     @Override public void onCompletion(MediaPlayer p) {
+        if (repeat == REPEAT_TRACK) { load(track, 0, true); return; }
         if (!skip(1)) {
             pauseNow();
             basePos = durationMs();
@@ -246,11 +336,15 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
 
     @Override public void onAudioFocusChange(int change) {
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            boolean was = playing;
             if (playing) pauseNow();
+            resumeOnFocus = was && change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT; // set after pauseNow, which clears it
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK && mp != null) {
             mp.setVolume(0.3f, 0.3f);
-        } else if (change == AudioManager.AUDIOFOCUS_GAIN && mp != null) {
-            mp.setVolume(1f, 1f);
+        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            if (mp != null) mp.setVolume(1f, 1f);
+            if (resumeOnFocus && mp != null && prepared && !playing) startNow();
+            resumeOnFocus = false;
         }
     }
 
@@ -274,6 +368,12 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         mp.start();
         playing = true;
         wantPlay = true;
+        resumeOnFocus = false;
+        main.removeCallbacks(savePlaceLater);
+        main.postDelayed(savePlaceLater, SAVE_PLACE_MS);
+        playingSince = baseTime;
+        main.removeCallbacks(countPlay);
+        if (!counted) main.postDelayed(countPlay, Math.max(0, PLAY_COUNT_MS - playedMs));
         if (!noisyRegistered) {
             registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
             noisyRegistered = true;
@@ -288,8 +388,13 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
             basePos = mp.getCurrentPosition();
             mp.pause();
         }
+        if (playing) playedMs += SystemClock.elapsedRealtime() - playingSince;
+        main.removeCallbacks(countPlay);
         playing = false;
         wantPlay = false;
+        resumeOnFocus = false; // a pause the user made, or a permanent loss, is not undone by focus
+        main.removeCallbacks(savePlaceLater);
+        savePlace();
         if (noisyRegistered) {
             unregisterReceiver(noisy);
             noisyRegistered = false;
