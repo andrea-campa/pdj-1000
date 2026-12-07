@@ -46,6 +46,9 @@ public abstract class Screen {
     /** True when Centre + Prev/Next/wheel should zoom this screen. */
     public boolean zoomable() { return false; }
 
+    /** True when the wheel should make no click now (scrubbing or zooming the waveform, as on an iPod). */
+    public boolean quietWheel() { return false; }
+
     /** Returns false at the widest or closest zoom. */
     public boolean zoom(int dirIn) { return false; }
 }

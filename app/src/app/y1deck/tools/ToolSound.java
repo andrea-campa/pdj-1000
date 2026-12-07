@@ -59,6 +59,9 @@ public final class ToolSound implements Runnable {
 
     private final List<Pulse> pulses = new CopyOnWriteArrayList<Pulse>();
     private final List<float[]> pending = new CopyOnWriteArrayList<float[]>();
+    /** Sounds for a set frame of the stream (the Beat Grid page's clicks). */
+    private static final class Timed { final float[] s; final long frame; Timed(float[] s, long frame) { this.s = s; this.frame = frame; } }
+    private final List<Timed> timed = new CopyOnWriteArrayList<Timed>();
     private AudioTrack track;
     private Thread thread;
     private volatile boolean running;
@@ -86,6 +89,7 @@ public final class ToolSound implements Runnable {
         running = false;
         pulses.clear();
         pending.clear();
+        timed.clear();
         if (thread != null) {
             try { thread.join(500); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
             thread = null;
@@ -103,6 +107,11 @@ public final class ToolSound implements Runnable {
 
     /** A one-off sound, as soon as possible. */
     public void play(float[] samples) { pending.add(samples); }
+
+    /** A sound heard when {@link #heard()} reaches {@code frame}; one too late for that plays at once. */
+    public void playAt(float[] samples, long frame) { timed.add(new Timed(samples, frame)); }
+
+    public boolean running() { return running; }
 
     /** Frames the listener has heard so far. */
     public long heard() {
@@ -152,6 +161,7 @@ public final class ToolSound implements Runnable {
                 }
             }
             for (float[] s : pending) { voices.add(new Voice(s, 0.8f, 0.8f, from)); pending.remove(s); }
+            for (Timed t : timed) if (t.frame < to) { voices.add(new Voice(t.s, 0.8f, 0.8f, Math.max(from, t.frame))); timed.remove(t); }
 
             java.util.Arrays.fill(mix, 0);
             for (int v = voices.size() - 1; v >= 0; v--) {

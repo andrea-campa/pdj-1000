@@ -14,7 +14,11 @@ public final class Prefs {
     public static final int WAVE_COLOUR = 0, WAVE_BLUE = 1, WAVE_3BAND = 2;
     public static final String[] WAVE_LABELS = { "RGB", "Blue", "3-Band" };
     public static final int TIME_REMAINING = 0, TIME_ELAPSED = 1;
-    public static final int[] ZOOM_BARS = { 2, 4, 8, 16, 32 };
+    /** Detail waveform zoom, bars across the screen: 1 beat to 32 bars (design/index.html: ZOOM_BARS). */
+    public static final float[] ZOOM_BARS = { 0.25f, 0.5f, 1, 2, 4, 8, 16, 32 };
+    /** The zoom shown in the waveform's corner (design/index.html: zoomLabel). */
+    public static final String[] ZOOM_LABELS = { "1 BEAT", "2 BEATS", "1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS", "32 BARS" };
+    public static final int ZOOM_DEFAULT = 4;
 
     private final SharedPreferences sp;
     private final Map<Button, int[]> keys = new EnumMap<Button, int[]>(Button.class);
@@ -64,6 +68,29 @@ public final class Prefs {
         return s;
     }
 
+    /** Quantize and loop size: indexes into Beats.QUANTIZE and LOOPS (design/index.html: state.deck). */
+    public int quantize() { return Math.max(0, Math.min(Beats.QUANTIZE.length - 1, sp.getInt("quantize", Beats.QUANTIZE_DEFAULT))); }
+    public void quantize(int v) { sp.edit().putInt("quantize", v).apply(); }
+    /** The step Quantize goes back to when Q turns it on again. */
+    public double quantizeBeats() { return Beats.QUANTIZE[quantize()]; }
+    public int loopSize() { return Math.max(0, Math.min(Beats.LOOPS.length - 1, sp.getInt("loopSize", Beats.LOOP_DEFAULT))); }
+    public void loopSize(int v) { sp.edit().putInt("loopSize", v).apply(); }
+
+    /**
+     * Tracks played on this player, newest last: one "time-in-ms TAB path" line each, at most
+     * HISTORY_MAX (PlayerService writes when a track reaches the play mark; History reads).
+     */
+    private static final int HISTORY_MAX = 1000;
+    public String history() { return sp.getString("history", ""); }
+    public synchronized void addHistory(long when, String path) {
+        String s = history() + when + "\t" + path + "\n";
+        int lines = 0;
+        for (int i = s.length() - 1; i >= 0; i--) {
+            if (s.charAt(i) == '\n' && ++lines > HISTORY_MAX) { s = s.substring(i + 1); break; }
+        }
+        sp.edit().putString("history", s).apply();
+    }
+
     /** "Save automatically": write each change into the export soon after it is made (design/index.html: settings.auto). */
     public boolean autoSend() { return sp.getBoolean("autoSend", false); }
     public void autoSend(boolean v) { sp.edit().putBoolean("autoSend", v).apply(); }
@@ -76,8 +103,19 @@ public final class Prefs {
     public int lanesOffset() { return Math.max(-200, Math.min(200, sp.getInt("lanesOffset", 0))); }
     public void lanesOffset(int v) { sp.edit().putInt("lanesOffset", v).apply(); }
 
-    public int zoom() { return Math.max(0, Math.min(ZOOM_BARS.length - 1, sp.getInt("zoom", 1))); }
-    public void zoom(int v) { sp.edit().putInt("zoom", v).apply(); }
+    // "zoom2": the steps now start at 1 beat, so the index saved under "zoom" would land on the wrong step
+    public int zoom() { return Math.max(0, Math.min(ZOOM_BARS.length - 1, sp.getInt("zoom2", ZOOM_DEFAULT))); }
+    public void zoom(int v) { sp.edit().putInt("zoom2", v).apply(); }
+
+    /** Screen brightness for the app's window, 10% to 100% (design/index.html: BRIGHT_LEVELS). */
+    public static final float[] BRIGHT_LEVELS = { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1f };
+    public static final String[] BRIGHT_LABELS = { "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" };
+    public int brightness() { return Math.max(0, Math.min(BRIGHT_LEVELS.length - 1, sp.getInt("brightness", 6))); }
+    public void brightness(int v) { sp.edit().putInt("brightness", v).apply(); }
+
+    /** The equalizer as last set (Eq.load reads it fresh, so the player service sees changes made on screen). */
+    public Eq eq() { return Eq.load(sp); }
+    public void eq(Eq e) { e.save(sp); }
 
     /** The sort order last used for playlists or for the whole collection. */
     public SortKey sort(String scope) {

@@ -19,7 +19,7 @@ public final class ExportReader {
 
     // export.pdb table types
     private static final int TRACKS = 0, GENRES = 1, ARTISTS = 2, ALBUMS = 3, LABELS = 4, KEYS = 5,
-            PLAYLIST_TREE = 7, PLAYLIST_ENTRIES = 8, ARTWORK = 13, SORTS = 18;
+            PLAYLIST_TREE = 7, PLAYLIST_ENTRIES = 8, HISTORY_LISTS = 11, HISTORY_ENTRIES = 12, ARTWORK = 13, SORTS = 18;
     // exportExt.pdb table types
     private static final int EXT_TAGS = 3, EXT_TAG_TRACKS = 4;
     // track row string slots (offsets at 0x5e + 2 * slot)
@@ -172,6 +172,41 @@ public final class ExportReader {
             }
         });
         return categories;
+    }
+
+    /**
+     * The play histories in export.pdb that a CDJ or XDJ wrote on this card (rekordbox empties
+     * them when it imports them), newest first: list rows are id u4 then the name; entry rows are
+     * track id, list id and position, u4 each. Read when History opens, not kept in the index.
+     */
+    public static List<History> histories(Library lib) {
+        List<History> out = new ArrayList<History>();
+        final Pdb pdb;
+        try {
+            pdb = Pdb.open(databaseIn(lib.root));
+        } catch (IOException e) {
+            return out;
+        }
+        final Map<Integer, History> byId = new HashMap<Integer, History>();
+        pdb.rows(HISTORY_LISTS, new Pdb.RowVisitor() {
+            @Override public void row(int r) { byId.put(pdb.u4At(r), new History(pdb.string(r + 4))); }
+        });
+        final List<int[]> entries = new ArrayList<int[]>();
+        pdb.rows(HISTORY_ENTRIES, new Pdb.RowVisitor() {
+            @Override public void row(int r) { entries.add(new int[] { pdb.u4At(r), pdb.u4At(r + 4), pdb.u4At(r + 8) }); }
+        });
+        Collections.sort(entries, new Comparator<int[]>() {
+            @Override public int compare(int[] a, int[] b) { return a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0; }
+        });
+        for (int[] e : entries) {
+            History h = byId.get(e[1]);
+            Track t = lib.track(e[0]);
+            if (h != null && t != null) h.tracks.add(t);
+        }
+        List<Integer> ids = new ArrayList<Integer>(byId.keySet());
+        Collections.sort(ids, Collections.reverseOrder());
+        for (int id : ids) if (!byId.get(id).tracks.isEmpty()) out.add(byId.get(id));
+        return out;
     }
 
     /** Sort table rows: menu item u2, id u2, flags u1 (bit 0 = switched off), position u1. */

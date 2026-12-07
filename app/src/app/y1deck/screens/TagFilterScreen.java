@@ -33,7 +33,6 @@ public final class TagFilterScreen extends ListScreen {
             rows.add(new Row.Action("Clear ticked tags", null, Row.Action.NORMAL, () -> {
                 f.tags.clear();
                 refresh();
-                deck.toast("Tags cleared");
             }));
         }
         return rows;

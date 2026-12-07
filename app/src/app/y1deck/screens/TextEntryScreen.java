@@ -10,7 +10,8 @@ import app.y1deck.ui.Ui;
 
 /**
  * Typing on a click wheel: turn to pick a character, Centre types it, Prev deletes,
- * Next adds a space. "Done" saves; Menu leaves without saving.
+ * Next adds a space. "Done" saves; Menu leaves without saving. A search ({@link #search}) hands
+ * the text on instead, and the saver puts its result screen in this one's place.
  */
 public final class TextEntryScreen extends Screen {
     public interface Saver { void save(String text); }
@@ -28,11 +29,22 @@ public final class TextEntryScreen extends Screen {
     private final String title, initial;
     private final int max;
     private final Saver saver;
+    private final boolean search;
     private final StringBuilder text;
     private int at = 3;
 
     public TextEntryScreen(Deck deck, String title, String initial, int max, Saver saver) {
+        this(deck, title, initial, max, saver, false);
+    }
+
+    /** Text for a search: Done passes it to {@code then}, which replaces this screen (deck.replaceTop). Mock: v.opens. */
+    public static TextEntryScreen search(Deck deck, String initial, Saver then) {
+        return new TextEntryScreen(deck, "Search", initial, 40, then, true);
+    }
+
+    private TextEntryScreen(Deck deck, String title, String initial, int max, Saver saver, boolean search) {
         super(deck);
+        this.search = search;
         this.title = title;
         this.initial = initial == null ? "" : initial;
         this.max = max;
@@ -56,8 +68,7 @@ public final class TextEntryScreen extends Screen {
             return true;
         }
         if (b == Button.MENU && !longPress) {
-            deck.back();
-            deck.toast(text.toString().equals(initial) ? "No changes" : "Not saved");
+            deck.back(); // Menu leaves without saving; no popup says so
             return true;
         }
         return false;
@@ -66,9 +77,13 @@ public final class TextEntryScreen extends Screen {
     private void type(String ch) {
         switch (ch) {
             case "Done":
+                if (search) {
+                    if (text.toString().trim().isEmpty()) { deck.toast("Type something to search for"); return; }
+                    saver.save(text.toString().trim());
+                    return;
+                }
                 saver.save(text.toString().trim());
                 deck.back();
-                deck.toast("Saved");
                 return;
             case "⌫":
                 if (text.length() > 0) text.setLength(text.length() - 1);

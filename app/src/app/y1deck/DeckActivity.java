@@ -73,6 +73,8 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         view.attach(deck);
         setContentView(view);
         view.requestFocus();
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        setBlank(false); // the brightness set in Settings
         startService(new Intent(this, PlayerService.class));
         bindService(new Intent(this, PlayerService.class), connection, BIND_AUTO_CREATE);
         deck.reset(new MessageScreen(deck, MessageScreen.LOADING, null));
@@ -115,7 +117,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         final boolean saved = IndexCache.matches(index, stamp); // reads only the header
         loading = true;
         if (first && !saved) deck.reset(new MessageScreen(deck, MessageScreen.LOADING, null));
-        else if (!first) deck.toast(manual ? "Reading the export again" : "New export found. Reading it."); // design/index.html: settings, Read the export again
+        else if (!first && !manual) deck.toast("New export found. Reading it."); // a press of Read the export again makes no popup (design/index.html: settings)
         manual = false;
         new Thread(() -> {
             Library lib = null;
@@ -185,13 +187,15 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
                     status = "Saved to the export at " + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date())
                             + ". Put the card in the computer and choose Update Collection in rekordbox.";
                 } else {
-                    status = r.infoChanged == 0 && r.cuesChanged == 0 && r.plays == 0
+                    status = r.infoChanged == 0 && r.cuesChanged == 0 && r.gridsChanged == 0 && r.plays == 0
                             ? "Nothing new to save. The export already has these edits."
                             : "Saved: " + plural(r.infoChanged, "track") + " with new details, " + plural(r.cuesChanged, "track") + " with new cues"
+                              + (r.gridsChanged > 0 ? ", " + plural(r.gridsChanged, "beat grid") : "")
                               + (r.plays > 0 ? ", " + plural(r.plays, "play") : "") + "."
                               + " Now put the card in the computer and choose Update Collection in rekordbox.";
                 }
                 if (r.notInExport > 0) status += " " + plural(r.notInExport, "edited track") + " not in this export.";
+                if (r.cuesSkipped > 0) status += " Cues of " + plural(r.cuesSkipped, "track") + " not saved: the export has no .EXT analysis file for them. Analyse them in rekordbox 6 or later and export again.";
             } catch (Exception e) {
                 status = "Not saved: " + (e.getMessage() == null ? e.toString() : e.getMessage());
                 failed = true;
@@ -263,10 +267,20 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
     private void setBlank(boolean on) {
         blank = on;
         WindowManager.LayoutParams lp = getWindow().getAttributes();
-        lp.screenBrightness = on ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        lp.screenBrightness = on ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF : Prefs.BRIGHT_LEVELS[deck.prefs.brightness()];
         getWindow().setAttributes(lp);
         view.setBlank(on);
     }
+
+    /** Settings, Brightness: set for this window only, so the Y1's other screens keep theirs (design/index.html: applyBrightness). */
+    @Override public android.content.Context context() { return this; }
+
+    @Override public void brightnessChanged() { if (!blank) setBlank(false); }
+
+    private AudioManager audio() { return (AudioManager) getSystemService(AUDIO_SERVICE); }
+    @Override public int volume() { return audio().getStreamVolume(AudioManager.STREAM_MUSIC); }
+    @Override public int maxVolume() { return audio().getStreamMaxVolume(AudioManager.STREAM_MUSIC); }
+    @Override public void volume(int v) { audio().setStreamVolume(AudioManager.STREAM_MUSIC, v, 0); } // no system panel: the app draws its own bar
 
     /** While blank, the first press of any button only turns the screen back on. */
     private boolean wakeFrom(KeyEvent e) {
@@ -289,7 +303,6 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         deck.prefs.learned(codes);
         setup = null;
         deck.reset(null);
-        deck.toast("Buttons saved");
     }
 
     @Override public void startButtonSetup() {
@@ -317,6 +330,9 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
         if (b.wheel()) {
             if (down) deck.wheel(b == Button.WHEEL_CW ? 1 : -1);
+        } else if (b == Button.PLAY && !deck.instantButtons()) { // acts on release: held with the wheel it sets the volume
+            if (first) deck.playDown();
+            else if (!down) deck.playUp(false);
         } else if (b == Button.CENTRE) {
             if (first) deck.centreDown();
             else if (!down) deck.centreUp(false);
@@ -369,6 +385,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         super.onWindowFocusChanged(hasFocus);
         if (!hasFocus) {
             deck.centreUp(true);
+            deck.playUp(true);
             for (Runnable r : holds.values()) main.removeCallbacks(r);
             holds.clear();
             held.clear();

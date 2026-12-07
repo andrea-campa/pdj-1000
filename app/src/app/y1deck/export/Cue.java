@@ -11,6 +11,11 @@ public final class Cue implements Comparable<Cue> {
     public String name;
     /** ARGB. */
     public int color;
+    /**
+     * An active loop: it starts by itself when playing reaches it, as on a CDJ. The XDJ-RX3 marks
+     * it with bit 0x1000 in the PCPT status (CueLists). design/index.html: cue.active.
+     */
+    public boolean active;
 
     public Cue(int slot, int timeMs, int loopMs, String name, int color) {
         this.slot = slot;

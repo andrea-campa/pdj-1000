@@ -43,6 +43,40 @@ public final class Deck {
         void sendEdits();
         /** "Save automatically" was turned on or off. */
         void autoSendChanged();
+        /** The music volume (Android's music stream) and its top step. */
+        int volume();
+        int maxVolume();
+        void volume(int v);
+        /** Settings changed the brightness. */
+        void brightnessChanged();
+        /** For reading the player's state (About). */
+        android.content.Context context();
+    }
+
+    /** Until when the volume bar shows (DeckView draws it). */
+    long volumeUntil;
+    private static final long VOLUME_SHOW_MS = 1200;
+    // Play/Pause acts when it is let go, so turning the wheel while it is held changes the volume and never pauses (design/index.html: playHeld)
+    private boolean playHeld, playChord;
+
+    /** One step of the volume; false at an end. Shows the volume bar. */
+    public boolean volumeStep(int dir) {
+        int v = host.volume(), to = Math.max(0, Math.min(host.maxVolume(), v + dir));
+        volumeUntil = SystemClock.uptimeMillis() + VOLUME_SHOW_MS;
+        redraw();
+        if (to == v) return false;
+        host.volume(to);
+        return true;
+    }
+
+    void playDown() { playHeld = true; playChord = false; }
+
+    void playUp(boolean cancel) {
+        if (!playHeld) return;
+        boolean chord = playChord;
+        playHeld = false;
+        playChord = false;
+        if (!chord && !cancel) press(Button.PLAY, false);
     }
 
     /** "Save edits to the export": what it is doing or how it ended (null before the first run), and whether it runs now. */
@@ -190,10 +224,24 @@ public final class Deck {
 
     private void analysed(Track t, Analysis a) {
         if (analysed != t) return; // a newer track was loaded meanwhile
-        analysis = a;
+        Integer grid = edits.grid(t);
+        analysis = grid != null ? a.withGrid(grid) : a;
         List<Cue> stored = edits.cues(t);
         cues = stored != null ? stored : new ArrayList<>(a.cues);
+        armLoops();
         redraw();
+    }
+
+    /** Tells the player which loops of the loaded track are active (Cue.active). */
+    private void armLoops() {
+        Track t = track();
+        if (player == null || t == null) return;
+        int n = 0;
+        for (Cue c : cues) if (c.active && c.loopMs > c.timeMs) n++;
+        int[] in = new int[n], out = new int[n];
+        n = 0;
+        for (Cue c : cues) if (c.active && c.loopMs > c.timeMs) { in[n] = c.timeMs; out[n] = c.loopMs; n++; }
+        player.setArmed(t, in, out);
     }
 
     /** Cues of the loaded track, with on-player edits applied, in time order. */
@@ -215,7 +263,69 @@ public final class Deck {
         java.util.Collections.sort(cues);
         Track t = track();
         if (t != null) edits.saveCues(t, cues);
+        armLoops();
         redraw();
+    }
+
+    // ------------------------------------------------------------------ deck: grid, quantize, beat jump, loops
+
+    /**
+     * Grid adjust: moves the loaded track's beat grid by {@code ms} in all, within one bar and
+     * 100 ms either way, as the XDJ-RX3 allows. Kept with the edits and saved into the analysis
+     * file as the deck does (BeatGrid). Returns false when nothing changed. Mock: setGridOffset.
+     */
+    public boolean setGrid(int ms) {
+        Track t = track();
+        Analysis a = analysis();
+        if (t == null || a.beatMs.length == 0) return false;
+        int limit = app.y1deck.export.BeatGrid.limit(t.bpm());
+        ms = Math.max(-limit, Math.min(limit, ms));
+        if (ms == a.gridOffset) return false;
+        analysis = a.withGrid(ms);
+        edits.saveGrid(t, ms);
+        redraw();
+        return true;
+    }
+
+    /** A position snapped as Quantize is set (off: unchanged). Mock: quantize. */
+    public int quantized(int ms) {
+        Track t = track();
+        return t == null ? ms : Beats.quantize(analysis(), t.bpm(), ms, prefs.quantizeBeats());
+    }
+
+    /** The loop end for a loop of the set size from {@code in}. */
+    private int loopEnd(int in) {
+        Track t = track();
+        return Beats.fromBeats(analysis(), t.bpm(), Beats.toBeats(analysis(), t.bpm(), in) + Beats.loopBeats(prefs.loopSize()));
+    }
+
+    /** Starts a loop of the set size at the playhead, quantized as set. Mock: startLoop. */
+    public void startLoop() {
+        Track t = track();
+        if (t == null || player == null) return;
+        int in = quantized(player.positionMs()), out = loopEnd(in);
+        if (out > player.durationMs() - 50) { toast("Too close to the end for a loop of " + Beats.LOOP_LABELS[prefs.loopSize()]); return; }
+        player.setLoop(in, out); // the waveform shows it: no popup
+    }
+
+    /** A new loop size; an active loop keeps its start and takes the new length. Mock: setLoopSize. */
+    public void loopSize(int i) {
+        prefs.loopSize(i);
+        if (player != null && player.looping() && track() != null) {
+            int in = player.loopIn(), out = loopEnd(in);
+            if (out <= player.durationMs() - 50) player.setLoop(in, out);
+        }
+    }
+
+    public void exitLoop() { if (player != null) player.clearLoop(); }
+
+    /** Keeps the active loop as a memory loop, which rekordbox imports. Mock: saveLoop. */
+    public void saveLoop() {
+        if (player == null || !player.looping()) return;
+        int in = player.loopIn(), out = player.loopOut();
+        for (Cue c : cues()) if (!c.hot() && c.timeMs == in && c.loopMs == out) { toast("This loop is saved already"); return; }
+        cues().add(new Cue(0, in, out, "", Cue.DEFAULT_MEMORY));
+        cuesEdited();
     }
 
     public void trackEdited(Track t) {
@@ -304,9 +414,11 @@ public final class Deck {
         // click only when something moved: at the end of a list or a setting the wheel goes quiet.
         // Scrubbing and zooming on the player make no click, as on an iPod (design/index.html: wheel)
         boolean moved;
-        if (centreHeld && s.zoomable()) { chord(); moved = s.zoom(dir); }
-        else moved = s.wheel(dir);
-        if (moved && !onPlayer()) host.tick();
+        boolean quiet;
+        if (playHeld) { playChord = true; moved = volumeStep(dir); quiet = false; }
+        else if (centreHeld && s.zoomable()) { chord(); moved = s.zoom(dir); quiet = true; }
+        else { moved = s.wheel(dir); quiet = s.quietWheel(); }
+        if (moved && !quiet) host.tick();
     }
 
     /** Centre acts on release: held alone it turns the screen off, held with Prev/Next or the wheel it zooms. */
@@ -365,11 +477,10 @@ public final class Deck {
         if (player == null) return;
         player.play(list, list.indexOf(t), 0);
         push(new NowPlayingScreen(this));
-        toast("Playing from " + from);
     }
 
-    /** The player already shows play state, cue, track and zoom, so button presses there make no popup. */
-    private boolean onPlayer() { return top() instanceof NowPlayingScreen; }
+    /** The player and the Cues and Beat Grid pages show play state, cue, track and zoom, so button presses there make no popup and the wheel no click. */
+    private boolean onPlayer() { Screen s = top(); return s instanceof NowPlayingScreen || s instanceof app.y1deck.screens.CuePage || s instanceof app.y1deck.screens.GridPage; }
 
     /** A popup for a transport button, left out on the player screen (design/index.html: transportToast). */
     public void transportToast(String text, String chip, int chipColor) {
@@ -378,14 +489,12 @@ public final class Deck {
 
     public void playPause() {
         if (player == null || player.track() == null) { toast("Pick a track to play"); return; }
-        player.toggle();
-        transportToast(player.playing() ? "Playing" : "Paused", null, 0);
+        player.toggle(); // the status bar shows play or pause
     }
 
     public void trackSkip(int dir) {
         if (player == null || player.track() == null) return;
-        if (player.skip(dir)) transportToast((dir > 0 ? "Next: " : "Previous: ") + player.track().title, null, 0);
-        else transportToast(dir > 0 ? "End of the list" : "Start of the list", null, 0);
+        if (!player.skip(dir)) transportToast(dir > 0 ? "End of the list" : "Start of the list", null, 0);
     }
 
     /** Jumps to the previous or next cue (hot or memory). Prev within 0.6 s of a cue goes to the one before. */
@@ -401,11 +510,8 @@ public final class Deck {
         }
         if (target != null) {
             player.seek(target.timeMs);
-            transportToast((target.hot() ? (target.name.isEmpty() ? "Hot cue " + target.letter() : target.name) : "Memory cue") + " · " + Ui.time(target.timeMs, false),
-                    target.letter(), target.color);
         } else if (dir < 0) {
             player.seek(0);
-            transportToast("Track start", null, 0);
         } else {
             transportToast("No more cues in this track", null, 0);
         }

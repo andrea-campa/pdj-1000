@@ -152,6 +152,24 @@ public final class Ui {
             case "games": path.addRoundRect(new android.graphics.RectF(1.5f, 4.5f, 14.5f, 11.5f), 3, 3, Path.Direction.CW);
                 line(4.5f, 8, 7, 8); line(5.75f, 6.75f, 5.75f, 9.25f); path.addCircle(11, 7, 0.6f, Path.Direction.CW); path.addCircle(12, 9, 0.6f, Path.Direction.CW); break;
             case "mix": path.addCircle(6, 8, 4.5f, Path.Direction.CW); path.addCircle(10, 8, 4.5f, Path.Direction.CW); break;
+            case "search": path.addCircle(6.5f, 6.5f, 4.5f, Path.Direction.CW); line(10, 10, 14, 14); break;
+            case "browse": path.addRect(2, 2.5f, 6, 6.5f, Path.Direction.CW); line(8.5f, 4.5f, 14, 4.5f);
+                path.addRect(2, 9.5f, 6, 13.5f, Path.Direction.CW); line(8.5f, 11.5f, 14, 11.5f); break;
+            // the wave pages (design/index.html: ICON.playhead, zoom, trash, undo)
+            case "playhead": line(8, 3, 8, 14); path.moveTo(5.5f, 1.5f); path.lineTo(10.5f, 1.5f); path.lineTo(8, 4); path.close();
+                line(5, 8.5f, 1.5f, 8.5f); path.moveTo(3, 7); path.lineTo(1.5f, 8.5f); path.lineTo(3, 10);
+                line(11, 8.5f, 14.5f, 8.5f); path.moveTo(13, 7); path.lineTo(14.5f, 8.5f); path.lineTo(13, 10); break;
+            case "zoom": path.addCircle(6.5f, 6.5f, 4.5f, Path.Direction.CW); line(10, 10, 14, 14); line(4.5f, 6.5f, 8.5f, 6.5f); line(6.5f, 4.5f, 6.5f, 8.5f); break;
+            case "trash": line(2.5f, 4, 13.5f, 4); path.moveTo(6, 4); path.lineTo(6, 2.5f); path.lineTo(10, 2.5f); path.lineTo(10, 4);
+                path.moveTo(4, 4); path.lineTo(4.7f, 13.5f); path.lineTo(11.3f, 13.5f); path.lineTo(12, 4); line(6.8f, 6.5f, 6.8f, 11); line(9.2f, 6.5f, 9.2f, 11); break;
+            case "undo": path.moveTo(5, 3.5f); path.lineTo(2, 6.5f); path.lineTo(5, 9.5f); path.moveTo(2.5f, 6.5f); path.lineTo(9.5f, 6.5f);
+                path.arcTo(new android.graphics.RectF(6, 6.5f, 13, 13.5f), -90, 180); path.lineTo(6, 13.5f); break;
+            // volume bar and the equalizer (design/index.html: ICON.speaker, mute, plus)
+            case "speaker": path.moveTo(2, 6); path.lineTo(5, 6); path.lineTo(9, 3); path.lineTo(9, 13); path.lineTo(5, 10); path.lineTo(2, 10); path.close();
+                path.arcTo(new android.graphics.RectF(7.5f, 4.5f, 14.5f, 11.5f), -60, 120, true); path.arcTo(new android.graphics.RectF(6.8f, 2, 18.8f, 14), -48, 96, true); break;
+            case "mute": path.moveTo(2, 6); path.lineTo(5, 6); path.lineTo(9, 3); path.lineTo(9, 13); path.lineTo(5, 10); path.lineTo(2, 10); path.close();
+                line(11, 6, 15, 10); line(15, 6, 11, 10); break;
+            case "plus": line(8, 3, 8, 13); line(3, 8, 13, 8); break;
             case "chev": path.moveTo(6, 3); path.lineTo(11, 8); path.lineTo(6, 13); break;
             case "check": path.moveTo(3.5f, 8.5f); path.lineTo(6.5f, 11.5f); path.lineTo(12.5f, 4.5f); break;
             case "usb": line(8, 1.5f, 8, 11.5f); path.moveTo(5, 4.5f); path.lineTo(8, 1.5f); path.lineTo(11, 4.5f);

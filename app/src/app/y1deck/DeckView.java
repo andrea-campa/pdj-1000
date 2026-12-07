@@ -80,8 +80,10 @@ final class DeckView extends View {
         drawStatus(c, s, w, bar);
         boolean toast = now < deck.toastUntil;
         if (toast) drawToast(c, w, h);
+        boolean vol = now < deck.volumeUntil;
+        if (vol) drawVolume(c, w, bar, h);
 
-        if (moving || toast) postInvalidateOnAnimation();
+        if (moving || toast || vol) postInvalidateOnAnimation();
         else if (s.animating()) {
             if (s.frameMs() > 0) postInvalidateDelayed(s.frameMs());
             else postInvalidateOnAnimation();
@@ -129,6 +131,20 @@ final class DeckView extends View {
             x += chipSize + ui.px(8);
         }
         ui.text(c, text, x, ui.baseline(top, bh, 19), 19, Ui.FG, true, maxText, -1);
+    }
+
+    /** Hold Play/Pause and turn the wheel: a bar in the middle of the screen (design/index.html: .volbar, showVolume). */
+    private void drawVolume(Canvas c, float w, float bar, float h) {
+        int v = deck.host.volume(), max = Math.max(1, deck.host.maxVolume());
+        float bw = ui.px(320), bh = ui.px(72), left = (w - bw) / 2, top = bar + (h - bar - bh) / 2, pad = ui.px(20);
+        ui.round(c, left - 1, top - 1, left + bw + 1, top + bh + 1, ui.px(6), 0xFF444444);
+        ui.round(c, left, top, left + bw, top + bh, ui.px(6), 0xF7282828);
+        ui.icon(c, v > 0 ? "speaker" : "mute", left + pad, top + (bh - ui.px(26)) / 2, 26, Ui.FG);
+        String label = v == 0 ? "Off" : Math.round(v * 100f / max) + "%";
+        float lw = ui.px(48), tx = left + pad + ui.px(26 + 14), tr = left + bw - pad - lw - ui.px(14), ty = top + bh / 2 - ui.px(4);
+        ui.round(c, tx, ty, tr, ty + ui.px(8), ui.px(4), 0xFF3A3A3A);
+        if (v > 0) ui.round(c, tx, ty, tx + (tr - tx) * v / max, ty + ui.px(8), ui.px(4), Ui.FG);
+        ui.text(c, label, left + bw - pad, ui.baseline(top, bh, 20), 20, Ui.FG, true, 0, 1);
     }
 
     /** Battery level, read at most once a minute from the sticky broadcast (no receiver kept). */

@@ -34,7 +34,6 @@ public final class FilterScreen extends ListScreen {
             rows.add(new Row.Action("Clear all filters", null, Row.Action.NORMAL, () -> {
                 f.clear();
                 refresh();
-                deck.toast("Filters cleared");
             }));
         }
         return rows;

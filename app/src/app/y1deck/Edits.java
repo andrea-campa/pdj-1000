@@ -25,7 +25,7 @@ import app.y1deck.export.Track;
 import app.y1deck.export.WriteBack;
 
 /**
- * Edits made on the player: rating, colour, comment, cues and plays. They live
+ * Edits made on the player: rating, colour, comment, cues, grid adjust and plays. They live
  * in the app's private storage, keyed by file path so they survive a new export, and
  * are laid over the export when it loads. The export is only written when the user
  * chooses "Save edits to the export" ({@link SendEdits}, {@link app.y1deck.export.WriteBack}).
@@ -129,8 +129,9 @@ public final class Edits {
             if (e.has("color")) w.color = t.color;
             if (e.has("comment")) w.comment = t.comment == null ? "" : t.comment;
             w.newPlays = Math.max(0, e.optInt("newPlays"));
-            if (e.has("cues")) {
-                w.cues = cues(t);
+            if (e.has("cues")) w.cues = cues(t);
+            if (e.has("grid")) w.grid = e.optInt("grid");
+            if (e.has("cues") || e.has("grid")) {
                 w.analysis = lib.resolve(t.analyzePath);
                 w.bpm = t.bpm();
             }
@@ -164,16 +165,36 @@ public final class Edits {
         List<Cue> out = new ArrayList<Cue>();
         for (int i = 0; i < a.length(); i++) {
             JSONObject c = a.optJSONObject(i);
-            if (c != null) out.add(new Cue(c.optInt("slot"), c.optInt("time"), c.optInt("loop", -1), c.optString("name"), c.optInt("color")));
+            if (c == null) continue;
+            Cue cue = new Cue(c.optInt("slot"), c.optInt("time"), c.optInt("loop", -1), c.optString("name"), c.optInt("color"));
+            cue.active = c.optBoolean("active");
+            out.add(cue);
         }
         return out;
+    }
+
+    /** Grid adjust set on the player, in ms, or null to use the analysis file's (design/index.html: tr.grid). */
+    public Integer grid(Track t) {
+        JSONObject e = root.optJSONObject(t.filePath);
+        return e == null || !e.has("grid") ? null : e.optInt("grid");
+    }
+
+    public void saveGrid(Track t, int ms) {
+        try {
+            entry(t).put("grid", ms);
+            write();
+        } catch (JSONException ignored) {
+            // cannot fail for an int
+        }
     }
 
     public void saveCues(Track t, List<Cue> cues) {
         try {
             JSONArray a = new JSONArray();
             for (Cue c : cues) {
-                a.put(new JSONObject().put("slot", c.slot).put("time", c.timeMs).put("loop", c.loopMs).put("name", c.name).put("color", c.color));
+                JSONObject o = new JSONObject().put("slot", c.slot).put("time", c.timeMs).put("loop", c.loopMs).put("name", c.name).put("color", c.color);
+                if (c.active) o.put("active", true);
+                a.put(o);
             }
             entry(t).put("cues", a);
             write();

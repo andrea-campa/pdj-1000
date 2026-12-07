@@ -43,6 +43,18 @@ public final class TrackListScreen extends ListScreen {
         return new TrackListScreen(deck, "All Tracks", deck.library().tracksByTitle(), "all", "Default", "This export has no tracks.");
     }
 
+    /** An artist's, album's, genre's or key's tracks (Browse, Search): title order first. */
+    public static TrackListScreen browsed(Deck deck, String title, List<Track> tracks) {
+        List<Track> byTitle = new ArrayList<>(tracks);
+        java.util.Collections.sort(byTitle, SortKey.TITLE.comparator());
+        return new TrackListScreen(deck, title, byTitle, "all", "Title", "No tracks.");
+    }
+
+    /** A history: the order the tracks were played in first (History). */
+    public static TrackListScreen history(Deck deck, String title, List<Track> tracks) {
+        return new TrackListScreen(deck, title, tracks, "history", "Play order", "Nothing was played.");
+    }
+
     public static TrackListScreen filtered(Deck deck, List<Track> tracks) {
         return new TrackListScreen(deck, "Filtered", tracks, "all", "Default", "No tracks match the filter.");
     }

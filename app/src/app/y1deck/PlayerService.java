@@ -54,6 +54,8 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
 
     private final Local binder = new Local();
     private MediaPlayer mp;
+    /** The equalizer on this player's audio session (Eq), made with each MediaPlayer. */
+    private android.media.audiofx.Equalizer fx;
     private AudioManager audio;
     private Listener listener;
     private Library library;
@@ -97,12 +99,87 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
             long ms = playedMs + SystemClock.elapsedRealtime() - playingSince;
             if (ms < PLAY_COUNT_MS) { main.postDelayed(this, PLAY_COUNT_MS - ms); return; }
             counted = true;
+            prefs.addHistory(System.currentTimeMillis(), track.filePath); // History, whether or not plays are counted
             if (prefs.countPlays()) {
                 prefs.addPendingPlay(track.filePath);
                 changed();
             }
         }
     };
+
+    // The active loop (design/index.html: state.loop): when the playhead reaches loopOut it goes back
+    // to loopIn. MediaPlayer cannot loop a part of a file, so a timer seeks back just before the end.
+    private static final int LOOP_LEAD_MS = 8;
+    private int loopIn = -1, loopOut = -1;
+    private final Runnable loopCheck = new Runnable() {
+        @Override public void run() {
+            if (!playing || loopOut < 0) return;
+            if (positionMs() >= loopOut - LOOP_LEAD_MS) seekNow(loopIn);
+            scheduleLoop();
+        }
+    };
+
+    private void scheduleLoop() {
+        main.removeCallbacks(loopCheck);
+        if (!playing || loopOut < 0) return;
+        main.postDelayed(loopCheck, Math.max(4, loopOut - LOOP_LEAD_MS - positionMs()));
+    }
+
+    /** Loops from {@code inMs} to {@code outMs}; a playhead past the end goes back to the start. */
+    public void setLoop(int inMs, int outMs) {
+        if (track == null || outMs <= inMs) return;
+        loopIn = inMs;
+        loopOut = outMs;
+        int pos = positionMs();
+        if (pos >= outMs || pos < inMs - 50) seekNow(inMs);
+        scheduleLoop();
+        changed();
+    }
+
+    public void clearLoop() {
+        if (loopOut < 0) return;
+        loopIn = loopOut = -1;
+        main.removeCallbacks(loopCheck);
+        changed();
+    }
+
+    // Active loops (design/index.html: frame, armedCheck): a saved loop marked active starts by itself
+    // when playing goes through its start, as on a CDJ. A jump onto it does not start it.
+    private Track armedFor;
+    private int[] armedIn = new int[0], armedOut = new int[0];
+    private int armedFrom = -1;
+    private final Runnable armedCheck = this::checkArmed;
+
+    /** The active loops of {@code t}, as starts and ends; ignored once another track is loaded. */
+    public void setArmed(Track t, int[] in, int[] out) {
+        armedFor = t;
+        armedIn = in;
+        armedOut = out;
+        armedFrom = positionMs();
+        scheduleArmed();
+    }
+
+    private void scheduleArmed() {
+        main.removeCallbacks(armedCheck);
+        if (playing && armedFor == track && armedIn.length > 0) main.postDelayed(armedCheck, 4);
+    }
+
+    private void checkArmed() {
+        if (!playing || armedFor != track || armedIn.length == 0) return;
+        int pos = positionMs(), next = 500;
+        if (loopOut < 0 && !seeking && armedFrom >= 0 && pos - armedFrom < 500) {
+            for (int i = 0; i < armedIn.length; i++) {
+                if (armedFrom < armedIn[i] && armedIn[i] <= pos) { setLoop(armedIn[i], armedOut[i]); break; }
+            }
+        }
+        armedFrom = pos;
+        for (int in : armedIn) if (in > pos) next = Math.min(next, in - pos);
+        main.postDelayed(armedCheck, Math.max(4, next));
+    }
+
+    public boolean looping() { return loopOut >= 0; }
+    public int loopIn() { return loopIn; }
+    public int loopOut() { return loopOut; }
 
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { if (playing) toggle(); }
@@ -246,9 +323,16 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         if (playing) pauseNow(); else startNow();
     }
 
+    /** A seek from the user: one outside the active loop leaves the loop. */
     public void seek(int ms) {
+        if (loopOut >= 0 && (ms < loopIn - 50 || ms >= loopOut)) clearLoop();
+        seekNow(ms);
+    }
+
+    private void seekNow(int ms) {
         if (track == null) return;
         int target = Math.max(0, Math.min(ms, durationMs() - 50));
+        armedFrom = target; // a jump onto an active loop does not start it
         if (!prepared) { startAt = target; changed(); return; }
         if (seeking) { pendingSeek = target; return; }
         seeking = true;
@@ -258,6 +342,9 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
 
     private void load(Track t, int startMs, boolean autoplay) {
         release();
+        loopIn = loopOut = -1;
+        main.removeCallbacks(loopCheck);
+        main.removeCallbacks(armedCheck);
         track = t;
         playedMs = 0;
         counted = false;
@@ -278,6 +365,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
             mp.setOnSeekCompleteListener(this);
             mp.setDataSource(f.getPath());
             mp.prepareAsync();
+            startEq();
         } catch (Exception e) {
             fail("Can't play " + t.title);
             return;
@@ -297,7 +385,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         if (seq != loadSeq || startKnown) return; // an older track, or already settled
         startKnown = true;
         if (ms > 0) {
-            if (prepared) seek(ms); else startAt = ms;
+            if (prepared) seekNow(ms); else startAt = ms;
         }
         if (prepared && wantPlay && !playing) startNow(); else changed();
     }
@@ -317,6 +405,8 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         if (next >= 0 && Math.abs(next - basePos) > 30) { p.seekTo(next); pendingSeek = next; return; }
         pendingSeek = -1;
         seeking = false;
+        armedFrom = basePos;
+        scheduleLoop();
         changed();
     }
 
@@ -374,6 +464,9 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         playingSince = baseTime;
         main.removeCallbacks(countPlay);
         if (!counted) main.postDelayed(countPlay, Math.max(0, PLAY_COUNT_MS - playedMs));
+        scheduleLoop();
+        armedFrom = basePos;
+        scheduleArmed();
         if (!noisyRegistered) {
             registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
             noisyRegistered = true;
@@ -390,6 +483,8 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         }
         if (playing) playedMs += SystemClock.elapsedRealtime() - playingSince;
         main.removeCallbacks(countPlay);
+        main.removeCallbacks(loopCheck);
+        main.removeCallbacks(armedCheck);
         playing = false;
         wantPlay = false;
         resumeOnFocus = false; // a pause the user made, or a permanent loss, is not undone by focus
@@ -419,7 +514,25 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         foreground = true;
     }
 
+    private void startEq() {
+        try {
+            fx = new android.media.audiofx.Equalizer(0, mp.getAudioSessionId());
+            applyEq();
+        } catch (RuntimeException e) {
+            fx = null; // the firmware has no equalizer for this session: music plays as it is
+        }
+    }
+
+    /** Sets the equalizer as saved in Prefs; the Equalizer screen calls it after each change. */
+    public void applyEq() {
+        if (fx != null) prefs.eq().apply(fx);
+    }
+
     private void release() {
+        if (fx != null) {
+            try { fx.release(); } catch (RuntimeException ignored) {}
+            fx = null;
+        }
         if (mp != null) {
             if (playing) pauseNow();
             mp.release();

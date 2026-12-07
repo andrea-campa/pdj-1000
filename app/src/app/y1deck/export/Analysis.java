@@ -22,8 +22,14 @@ public final class Analysis {
     public static final int COLUMNS_PER_SECOND = 150;
     private static final int FRAME = 12;
 
-    /** Beat times in ms and their position in the bar (1 = downbeat). */
+    /** Beat times in ms with the grid offset applied, and their position in the bar (1 = downbeat). */
     public final int[] beatMs;
+    /**
+     * Grid adjust in ms, laid over the beat times of the analysis: as read from the .DAT file
+     * ({@link BeatGrid}), or as set on the player ({@link #withGrid}).
+     */
+    public final int gridOffset;
+    private final int[] rawBeatMs;
     public final byte[] beatInBar;
     public final List<Cue> cues;
     /** PWV5 words: rrrgggbbbhhhhh00. Null when the EXT file has none. */
@@ -39,9 +45,15 @@ public final class Analysis {
     /** The loudest band value in each, so heights can be scaled to fill the view. */
     public final int bandsMax, bandPreviewMax;
 
-    private Analysis(int[] beatMs, byte[] beatInBar, List<Cue> cues, short[] colour, byte[] mono, byte[] preview,
+    private Analysis(int[] rawBeatMs, int gridOffset, byte[] beatInBar, List<Cue> cues, short[] colour, byte[] mono, byte[] preview,
                      byte[] bands, byte[] bandPreview) {
-        this.beatMs = beatMs;
+        this.rawBeatMs = rawBeatMs;
+        this.gridOffset = gridOffset;
+        if (gridOffset == 0) this.beatMs = rawBeatMs;
+        else {
+            this.beatMs = new int[rawBeatMs.length];
+            for (int i = 0; i < rawBeatMs.length; i++) this.beatMs[i] = rawBeatMs[i] + gridOffset;
+        }
         this.beatInBar = beatInBar;
         this.cues = cues;
         this.colour = colour;
@@ -62,7 +74,13 @@ public final class Analysis {
     /** Number of 3-band detail columns; 0 when the export has no .2EX file. */
     public int bandColumns() { return bands == null ? 0 : bands.length / 3; }
 
-    public static final Analysis EMPTY = new Analysis(new int[0], new byte[0], new ArrayList<Cue>(), null, null, null, null, null);
+    /** The same analysis with another grid offset; this one when it is the same. */
+    public Analysis withGrid(int offset) {
+        if (offset == gridOffset) return this;
+        return new Analysis(rawBeatMs, offset, beatInBar, cues, colour, mono, preview, bands, bandPreview);
+    }
+
+    public static final Analysis EMPTY = new Analysis(new int[0], 0, new byte[0], new ArrayList<Cue>(), null, null, null, null, null);
 
     /** Number of detail columns available (colour preferred). */
     public int detailColumns() { return colour != null ? colour.length : mono != null ? mono.length : 0; }
@@ -71,11 +89,19 @@ public final class Analysis {
     public static Analysis read(File dat) {
         Parsed d = parse(dat), e = parse(sibling(dat, "EXT")), x = parse(sibling(dat, "2EX"));
         List<Cue> cues = !e.cues.isEmpty() ? e.cues : d.cues;
+        // only the PCOB lists (.DAT: A–C and memory, .EXT: D–H) say whether a loop is active
+        for (Cue c : cues) if (c.loopMs >= 0) c.active = activeIn(d.legacy, c) || activeIn(e.legacy, c);
         Collections.sort(cues);
         int[] ms = e.beatMs != null ? e.beatMs : d.beatMs != null ? d.beatMs : new int[0];
         byte[] bar = e.beatMs != null ? e.beatInBar : d.beatMs != null ? d.beatInBar : new byte[0];
-        return new Analysis(ms, bar, cues, e.colour, e.mono != null ? e.mono : d.mono, d.preview != null ? d.preview : e.preview,
+        int grid = d.beatMs != null ? d.gridOffset : 0; // the deck keeps grid adjust in the .DAT's grid only
+        return new Analysis(ms, grid, bar, cues, e.colour, e.mono != null ? e.mono : d.mono, d.preview != null ? d.preview : e.preview,
                 x.bands, x.bandPreview);
+    }
+
+    private static boolean activeIn(List<Cue> legacy, Cue c) {
+        for (Cue x : legacy) if (x.active && x.slot == c.slot && x.timeMs == c.timeMs && x.loopMs == c.loopMs) return true;
+        return false;
     }
 
     static File sibling(File dat, String ext) {
@@ -87,6 +113,7 @@ public final class Analysis {
 
     private static final class Parsed {
         int[] beatMs;
+        int gridOffset;
         byte[] beatInBar;
         final List<Cue> cues = new ArrayList<Cue>();
         /** PCOB cues, used only when the file has no PCO2 list (an EXT has both, with hot cues D to H in each). */
@@ -127,6 +154,7 @@ public final class Analysis {
 
     private static void beats(ByteBuffer b, int at, int payload, int payloadLen, Parsed out) {
         int n = Math.min(len4be(b, at + FRAME + 8), payloadLen / 8);
+        out.gridOffset = b.getShort(at + BeatGrid.OFFSET_AT);
         out.beatMs = new int[n];
         out.beatInBar = new byte[n];
         for (int i = 0; i < n; i++) {
@@ -160,15 +188,17 @@ public final class Analysis {
         }
     }
 
-    /** PCPT entries (DAT only, no names or colours): count u2 at header +6. */
+    /** PCPT entries (no names or colours): count u2 at header +6; status u4 @16, bit 0x1000 an active loop. */
     private static void legacyCues(ByteBuffer b, int section, int payload, int payloadLen, List<Cue> out) {
         int count = u2be(b, section + FRAME + 6), at = payload, end = payload + payloadLen;
         for (int i = 0; i < count && at + 56 <= end && fourcc(b, at, "PCPT"); i++) {
             int len = len4be(b, at + 8);
             if (len < 56 || at + len > end) break;
             int slot = len4be(b, at + 12);
-            out.add(new Cue(slot, len4be(b, at + 32), u1(b, at + 28) == 2 ? len4be(b, at + 36) : -1, "",
-                    slot > 0 ? Cue.DEFAULT_HOT : Cue.DEFAULT_MEMORY));
+            Cue c = new Cue(slot, len4be(b, at + 32), u1(b, at + 28) == 2 ? len4be(b, at + 36) : -1, "",
+                    slot > 0 ? Cue.DEFAULT_HOT : Cue.DEFAULT_MEMORY);
+            c.active = c.loopMs >= 0 && (len4be(b, at + 16) & CueLists.ACTIVE) != 0;
+            out.add(c);
             at += len;
         }
     }

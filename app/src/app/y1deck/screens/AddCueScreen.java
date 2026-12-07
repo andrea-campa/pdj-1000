@@ -4,15 +4,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 import app.y1deck.Deck;
-import app.y1deck.export.Analysis;
 import app.y1deck.export.Cue;
 import app.y1deck.ui.ListScreen;
 import app.y1deck.ui.Row;
 import app.y1deck.ui.Ui;
 
 /**
- * Sets a memory cue or hot cue A–H on the loaded track, at the playhead snapped to the
- * nearest beat. The time is taken when the screen opens, so a playing track does not move
+ * Sets a memory cue or hot cue A–H on the loaded track, at the playhead snapped as Quantize
+ * is set (DeckScreen; 1 beat unless changed). The time is taken when the screen opens, so a playing track does not move
  * it while you choose. A hot cue slot already in use is replaced. Mock: VIEWS.addCue.
  */
 public final class AddCueScreen extends ListScreen {
@@ -21,12 +20,7 @@ public final class AddCueScreen extends ListScreen {
 
     public AddCueScreen(Deck deck) {
         super(deck);
-        timeMs = snap(deck.analysis(), deck.positionMs());
-    }
-
-    /** The beat nearest {@code ms}, or {@code ms} itself without a beat grid (design/index.html: snapToBeat). */
-    static int snap(Analysis a, int ms) {
-        return a.beatMs.length == 0 ? ms : a.beatMs[NowPlayingScreen.nearestBeat(a.beatMs, ms)];
+        timeMs = Math.max(0, deck.quantized(deck.positionMs())); // design/index.html: quantize
     }
 
     @Override public String title() { return "Add cue at " + Ui.time(timeMs, true); }
@@ -53,7 +47,7 @@ public final class AddCueScreen extends ListScreen {
             if (!c.hot() && Math.abs(c.timeMs - timeMs) < 50) { deck.toast("There is a memory cue here already"); return; }
         }
         cues.add(new Cue(0, timeMs, -1, "", Cue.DEFAULT_MEMORY));
-        done("Memory cue set · " + Ui.time(timeMs, false), "M", Cue.DEFAULT_MEMORY);
+        done();
     }
 
     private void addHot(int slot) {
@@ -62,12 +56,12 @@ public final class AddCueScreen extends ListScreen {
         int color = Ui.CUE_COLORS[(slot - 1) % Ui.CUE_COLORS.length];
         Cue c = new Cue(slot, timeMs, -1, "", color);
         cues.add(c);
-        done("Hot cue " + c.letter() + " set · " + Ui.time(timeMs, false), c.letter(), color);
+        done();
     }
 
-    private void done(String text, String chip, int color) {
+    /** Back to Track Info, where the new cue is listed: no popup. */
+    private void done() {
         deck.cuesEdited();
         deck.back();
-        deck.toast(text, chip, color);
     }
 }

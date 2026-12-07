@@ -45,8 +45,7 @@ public final class ButtonSetupScreen extends Screen {
             }
         }
         codes.put(steps[step], code);
-        deck.toast(label(steps[step]) + ": " + name(code));
-        advance();
+        advance(); // the screen moves on to the next button: no popup
     }
 
     private void advance() {

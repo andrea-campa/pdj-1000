@@ -5,10 +5,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.security.GeneralSecurityException;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -24,8 +26,14 @@ import java.util.List;
  *    memory cues, loops and hot cues A to H with their names; a hot cue colour comes in as the
  *    nearest of rekordbox's palette. rekordbox ignores a colour change alone on a hot cue it
  *    already has (same slot and time), so a recolour on the player stays on the player;
+ *  - grid adjust: the offset in the beat grid of ANLZ0000.DAT where Pioneer's players keep it
+ *    ({@link BeatGrid}), with a higher analysisDataUpdateCount. Not yet checked against rekordbox;
  *  - AutomaticSync="0" in playlists3*.sync, or rekordbox exports to the card as soon as it is
- *    plugged in and overwrites everything written here.
+ *    plugged in and overwrites everything written here (only when a run changed something).
+ *
+ * A track's .DAT and .EXT are replaced together through {@link SafeReplace}: both are written in
+ * full first, the originals are kept until the new files read back correctly, and an interrupted
+ * write is undone the next time.
  *
  * export.pdb is not touched: rekordbox ignores it for this and rewrites it after updating.
  * My Tags are not written: rekordbox does not take them from a device.
@@ -65,7 +73,9 @@ public final class WriteBack {
         public String comment;
         /** The full cue list wanted, or null to leave cues alone. */
         public List<Cue> cues;
-        /** ANLZ0000.DAT of the track (needed for cues). */
+        /** Grid adjust in ms ({@link BeatGrid}), or null to leave the beat grid alone. */
+        public Integer grid;
+        /** ANLZ0000.DAT of the track (needed for cues and the grid). */
         public File analysis;
         public float bpm;
 
@@ -73,7 +83,48 @@ public final class WriteBack {
     }
 
     public static final class Result {
-        public int tracks, infoChanged, cuesChanged, plays, notInExport;
+        public int tracks, infoChanged, cuesChanged, gridsChanged, plays, notInExport;
+        /** Tracks whose cues could not be saved: their analysis files are missing, or there is no .EXT to hold the cue lists. */
+        public int cuesSkipped;
+    }
+
+    /** One track's analysis files as they will be written. */
+    private static final class AnlzPlan {
+        final TrackEdit edit;
+        final File dat, ext;
+        byte[] newDat, newExt;
+        boolean cues, grid;
+        AnlzPlan(TrackEdit e, File dat, File ext) { edit = e; this.dat = dat; this.ext = ext; }
+    }
+
+    /**
+     * Works out the new .DAT and .EXT for a track's cue and grid edits, reading only. Returns
+     * null when neither file would change.
+     */
+    private static AnlzPlan plan(TrackEdit e, Result r) throws IOException {
+        if (e.cues == null && e.grid == null) return null;
+        if (e.analysis == null || !e.analysis.isFile()) { if (e.cues != null) r.cuesSkipped++; return null; }
+        File ext = Analysis.sibling(e.analysis, "EXT");
+        SafeReplace.recover(e.analysis);
+        SafeReplace.recover(ext);
+        AnlzPlan p = new AnlzPlan(e, e.analysis, ext);
+        byte[] d0 = CueLists.readAll(p.dat), x0 = ext.isFile() ? CueLists.readAll(ext) : null;
+        byte[] d = d0, x = x0;
+        if (e.cues != null && x0 == null) r.cuesSkipped++;
+        else if (e.cues != null) {
+            byte[][] built = CueLists.build(d0, x0, CueLists.merge(CueLists.read(ext), e.cues, e.bpm));
+            p.cues = !Arrays.equals(built[0], d0) || !Arrays.equals(built[1], x0);
+            d = built[0];
+            x = built[1];
+        }
+        if (e.grid != null && BeatGrid.offset(ByteBuffer.wrap(d)) != e.grid) {
+            byte[] g = BeatGrid.withOffset(d, e.grid);
+            if (g != null) { d = g; p.grid = true; }
+        }
+        if (!p.cues && !p.grid) return null;
+        p.newDat = d;
+        p.newExt = x != x0 && !Arrays.equals(x, x0) ? x : null;
+        return p;
     }
 
     public static File database(File root) { return new File(root, "PIONEER/rekordbox/exportLibrary.db"); }
@@ -98,23 +149,16 @@ public final class WriteBack {
         }
         SqlCipher.decrypt(db, wal, plain, keys); // rekordbox leaves a fresh export mostly in the log
 
-        // work out which cue lists change, before anything on the card does
-        progress.step("Checking cues");
-        List<TrackEdit> cueTracks = new ArrayList<TrackEdit>();
-        List<List<CueLists.Entry>> cueLists = new ArrayList<List<CueLists.Entry>>();
+        // work out which analysis files change, before anything on the card does
+        progress.step("Checking cues and beat grids");
+        Result r = new Result();
+        List<AnlzPlan> plans = new ArrayList<AnlzPlan>();
         for (TrackEdit e : edits) {
-            if (e.cues == null || e.analysis == null || !e.analysis.isFile()) continue;
-            File ext = Analysis.sibling(e.analysis, "EXT");
-            if (!ext.isFile()) continue;
-            List<CueLists.Entry> entries = CueLists.merge(CueLists.read(ext), e.cues, e.bpm);
-            if (CueLists.changes(e.analysis, ext, entries)) {
-                cueTracks.add(e);
-                cueLists.add(entries);
-            }
+            AnlzPlan p = plan(e, r);
+            if (p != null) plans.add(p);
         }
 
         progress.step("Writing track changes");
-        Result r = new Result();
         byte[] modes = header(plain, 18, 2); // the journal mode, which an opener may change (Android's SQLite does)
         Database d = opener.open(plain);
         long history = -1, playNo = 0; // the history the plays go into, made when the first one comes
@@ -145,8 +189,12 @@ public final class WriteBack {
                     }
                     r.plays += e.newPlays;
                 }
-                if (cueTracks.contains(e)) {
+                AnlzPlan p = planFor(plans, e);
+                if (p != null && p.cues) {
                     d.update("UPDATE content SET hasModified = 1, cueUpdateCount = coalesce(cueUpdateCount, 0) + 1 WHERE path = ?", path);
+                }
+                if (p != null && p.grid) { // the beat grid is analysis data, as a CDJ's grid adjust is
+                    d.update("UPDATE content SET hasModified = 1, analysisDataUpdateCount = coalesce(analysisDataUpdateCount, 0) + 1 WHERE path = ?", path);
                 }
             }
         } finally {
@@ -156,7 +204,8 @@ public final class WriteBack {
         if (plainWal.length() > 0) throw new IOException("The database was not written out fully");
         putHeader(plain, 18, modes);
 
-        if (r.infoChanged > 0 || r.plays > 0 || !cueTracks.isEmpty()) {
+        boolean wrote = r.infoChanged > 0 || r.plays > 0 || !plans.isEmpty();
+        if (wrote) {
             progress.step("Saving the export");
             File tmp = new File(db.getPath() + ".y1tmp");
             SqlCipher.encrypt(plain, tmp, keys);
@@ -167,15 +216,27 @@ public final class WriteBack {
             shm.delete();
         }
 
-        for (int i = 0; i < cueTracks.size(); i++) {
-            progress.step("Writing cues " + (i + 1) + " of " + cueTracks.size());
-            TrackEdit e = cueTracks.get(i);
-            if (CueLists.write(e.analysis, Analysis.sibling(e.analysis, "EXT"), cueLists.get(i))) r.cuesChanged++;
+        for (int i = 0; i < plans.size(); i++) {
+            progress.step("Writing analysis files " + (i + 1) + " of " + plans.size());
+            AnlzPlan p = plans.get(i);
+            List<File> files = new ArrayList<File>();
+            List<byte[]> data = new ArrayList<byte[]>();
+            files.add(p.dat);
+            data.add(p.newDat);
+            if (p.newExt != null) { files.add(p.ext); data.add(p.newExt); }
+            SafeReplace.replaceAll(files, data);
+            if (p.cues) r.cuesChanged++;
+            if (p.grid) r.gridsChanged++;
         }
 
-        turnOffAutomaticSync(root);
+        if (wrote) turnOffAutomaticSync(root); // a run that changed nothing leaves the card as it was
         clean(plain, verify);
         return r;
+    }
+
+    private static AnlzPlan planFor(List<AnlzPlan> plans, TrackEdit e) {
+        for (AnlzPlan p : plans) if (p.edit == e) return p;
+        return null;
     }
 
     /**
@@ -188,6 +249,8 @@ public final class WriteBack {
         }
         return null;
     }
+
+    private static final java.util.regex.Pattern AUTO_SYNC = java.util.regex.Pattern.compile("(AutomaticSync\\s*=\\s*)([\"'])([^\"']*)\\2");
 
     /** Sets AutomaticSync="0" in the card's sync settings (rekordbox otherwise overwrites the card on insert). */
     static void turnOffAutomaticSync(File root) throws IOException {
@@ -208,11 +271,21 @@ public final class WriteBack {
                 in.close();
             }
             String s = new String(b, utf8);
-            if (!s.contains("AutomaticSync=\"1\"")) continue;
+            // the attribute as written, whatever its spacing, quotes or value; anything but 0 is turned off
+            java.util.regex.Matcher m = AUTO_SYNC.matcher(s);
+            StringBuffer fixed = new StringBuffer();
+            boolean changed = false;
+            while (m.find()) {
+                boolean on = !m.group(3).trim().equals("0");
+                changed |= on;
+                m.appendReplacement(fixed, java.util.regex.Matcher.quoteReplacement(on ? m.group(1) + m.group(2) + "0" + m.group(2) : m.group()));
+            }
+            m.appendTail(fixed);
+            if (!changed) continue;
             File tmp = new File(f.getPath() + ".y1tmp");
             FileOutputStream out = new FileOutputStream(tmp);
             try {
-                out.write(s.replace("AutomaticSync=\"1\"", "AutomaticSync=\"0\"").getBytes(utf8));
+                out.write(fixed.toString().getBytes(utf8));
                 out.getFD().sync();
             } finally {
                 out.close();

@@ -228,6 +228,22 @@ public abstract class Row {
         }
     }
 
+    /** A label, a bar and its text: storage, CPU and memory on About (design/index.html: meter). Red when {@code low}. */
+    public static final class Meter extends Row {
+        private final String label, value;
+        private final float used;
+        private final boolean low;
+        public Meter(String label, float used, String value, boolean low) { this.label = label; this.used = Math.max(0, Math.min(1, used)); this.value = value; this.low = low; }
+        @Override public float height(Ui ui, float w) { return ui.px(54); }
+        @Override public void draw(Canvas c, Ui ui, float y, float w, float h, boolean s, boolean e) {
+            float vx = ui.px(PAD + 92), base = ui.baseline(y, h, 20), bw = ui.px(120), by = y + h / 2 - ui.px(4);
+            ui.text(c, label, ui.px(PAD), base, 16, Ui.FAINT, false, ui.px(86), -1);
+            ui.round(c, vx, by, vx + bw, by + ui.px(8), ui.px(4), 0xFF3A3A3A);
+            if (used > 0) ui.round(c, vx, by, vx + Math.max(ui.px(8), bw * used), by + ui.px(8), ui.px(4), low ? 0xFFF06A5A : Ui.ACCENT);
+            ui.text(c, value, vx + bw + ui.px(8), base, 20, Ui.FG, false, w - vx - bw - ui.px(8 + PAD_R), -1);
+        }
+    }
+
     /** Track Info header: large artwork, title, artist, rating. */
     public static final class Hero extends Row {
         private final Track track;

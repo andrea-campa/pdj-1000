@@ -16,23 +16,29 @@ import app.y1deck.ui.Ui;
 public final class CueScreen extends ListScreen {
     private final Cue cue;
     private boolean confirmDelete;
+    private static final String[] ACTIVE_LABELS = { "Off", "On: loops when reached" };
 
     public CueScreen(Deck deck, Cue cue) {
         super(deck);
         this.cue = cue;
     }
 
-    @Override public String title() { return cue.hot() ? "Hot cue " + cue.letter() : "Memory cue"; }
+    @Override public String title() {
+        boolean loop = cue.loopMs >= 0;
+        return cue.hot() ? (loop ? "Hot loop " : "Hot cue ") + cue.letter() : loop ? "Memory loop" : "Memory cue";
+    }
 
     @Override protected List<Row> build() {
         List<Row> rows = new ArrayList<>();
         rows.add(new Row.Action("Jump to " + Ui.time(cue.timeMs, true), null, Row.Action.NORMAL, () -> {
             deck.player().seek(cue.timeMs);
             deck.returnToPlayer();
-            deck.toast(cue.name.isEmpty() ? Ui.time(cue.timeMs, false) : cue.name, cue.letter(), cue.color);
         }));
         rows.add(new Row.Nav(null, "Name", cue.name.isEmpty() ? "No name" : cue.name, null,
                 () -> deck.push(new TextEntryScreen(deck, "Cue name", cue.name, 24, s -> { cue.name = s; deck.cuesEdited(); }))));
+        if (cue.loopMs >= 0) { // an active loop starts by itself when playing reaches it (design/index.html: cue, Active loop)
+            rows.add(new Row.Value("Active loop", () -> ACTIVE_LABELS, () -> cue.active ? 1 : 0, i -> { cue.active = i == 1; deck.cuesEdited(); }, null));
+        }
         if (cue.hot() && deck.inExport(cue)) {
             rows.add(new Row.Field("Colour", "Set in rekordbox"));
         } else if (cue.hot()) {
@@ -44,7 +50,6 @@ public final class CueScreen extends ListScreen {
                     deck.cues().remove(cue);
                     deck.cuesEdited();
                     deck.back();
-                    deck.toast("Cue deleted");
                 })
                 : new Row.Action("Delete cue", null, Row.Action.DANGER, () -> { confirmDelete = true; refresh(); }));
         return rows;

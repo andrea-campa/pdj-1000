@@ -2,7 +2,6 @@ package app.y1deck.export;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
@@ -24,7 +23,8 @@ import static app.y1deck.export.Bytes.u2be;
  *
  *   .DAT  PCOB(hot) PCOB(memory): PCPT entries of 0x38 bytes, hot cues A to C only. Memory entries form a list
  *         through order_first/order_last (0xffff at the ends); the memory header ends with
- *         count - 1, the hot header with -1. A memory loop has status 4, everything else 0.
+ *         count - 1, the hot header with -1. A memory loop has status 4, everything else 0; an
+ *         active loop adds bit 0x1000, as the XDJ-RX3 writes it.
  *   .EXT  PCOB(hot) with hot cues D to H in the same layout (memory PCOB empty), then
  *         PCO2(hot) PCO2(memory) with every cue: PCP2 entries of 88 bytes plus the UTF-16BE
  *         name (with its NUL), hot cue colour as RGB after the name. rekordbox finds hot cues
@@ -35,6 +35,8 @@ import static app.y1deck.export.Bytes.u2be;
  */
 public final class CueLists {
     private static final int FRAME = 12, NONE = -1;
+    /** PCPT status bit of an active loop (XDJ-RX3 firmware). Whether rekordbox imports it is still to be checked on a card. */
+    static final int ACTIVE = 0x1000;
     /** The older PCOB lists: hot cues A to C go in the .DAT one, D to H in the .EXT one (as a rekordbox export of a hot cue D shows). */
     static final int DAT_HOT_SLOTS = 3;
     private static final Charset UTF16BE = Charset.forName("UTF-16BE");
@@ -73,6 +75,7 @@ public final class CueLists {
     /** One cue as stored, with the fields rekordbox keeps that the player's {@link Cue} does not. */
     public static final class Entry {
         public int hot, type, timeMs, loopMs, colorId, beatsNum, beatsDen, colorCode;
+        public boolean active;
         public String comment = "";
         public byte[] rgb = new byte[3];
 
@@ -157,6 +160,7 @@ public final class CueLists {
                 x.setColor(c.color); // recoloured on the player: kept in the export, though rekordbox takes no colour change alone
             }
             x.comment = c.name == null ? "" : c.name;
+            x.active = c.active && x.type == 2;
             out.add(x);
             place.add(at);
         }
@@ -170,31 +174,24 @@ public final class CueLists {
     }
 
     /**
-     * Writes the cue lists into both files (through a temporary file each, then a rename).
-     * Returns false and leaves the files alone when nothing would change.
+     * Writes the cue lists into both files as one step ({@link SafeReplace}). Returns false and
+     * leaves the files alone when nothing would change.
      */
     public static boolean write(File dat, File ext, List<Entry> entries) throws IOException {
-        byte[][] built = build(dat, ext, entries);
-        if (built == null) return false;
-        replace(dat, built[0]);
-        replace(ext, built[1]);
+        byte[] d0 = readAll(dat), x0 = readAll(ext);
+        byte[][] built = build(d0, x0, entries);
+        if (Arrays.equals(built[0], d0) && Arrays.equals(built[1], x0)) return false;
+        SafeReplace.replaceAll(Arrays.asList(dat, ext), Arrays.asList(built[0], built[1]));
         return true;
     }
 
-    /** Whether writing these entries would change either file. */
-    public static boolean changes(File dat, File ext, List<Entry> entries) throws IOException {
-        return build(dat, ext, entries) != null;
-    }
-
-    /** The new DAT and EXT contents, or null when they would be the same as now. */
-    private static byte[][] build(File dat, File ext, List<Entry> entries) throws IOException {
+    /** The DAT and EXT contents with these cue lists, from the files' current contents. */
+    static byte[][] build(byte[] d0, byte[] x0, List<Entry> entries) throws IOException {
         List<Entry> hot = new ArrayList<Entry>(), mem = new ArrayList<Entry>(), datHot = new ArrayList<Entry>(), extHot = new ArrayList<Entry>();
         List<Entry> none = new ArrayList<Entry>();
         for (Entry e : entries) (e.hot > 0 ? hot : mem).add(e);
         for (Entry e : hot) (e.hot <= DAT_HOT_SLOTS ? datHot : extHot).add(e);
-        byte[] d0 = readAll(dat), x0 = readAll(ext);
-        byte[] d = rebuild(d0, datHot, mem, null, null), x = rebuild(x0, extHot, none, hot, mem);
-        return Arrays.equals(d, d0) && Arrays.equals(x, x0) ? null : new byte[][] { d, x };
+        return new byte[][] { rebuild(d0, datHot, mem, null, null), rebuild(x0, extHot, none, hot, mem) };
     }
 
     /** Rewrites the PCOB sections with the first two lists and the PCO2 ones with the last two (null: copied as they are). */
@@ -226,7 +223,7 @@ public final class CueLists {
         for (int i = 0; i < n; i++) {
             Entry e = list.get(i);
             int first = hot || i == 0 ? 0xffff : i - 1, last = hot || i == n - 1 ? 0xffff : i + 1;
-            b.put(tag("PCPT")).putInt(0x1c).putInt(0x38).putInt(e.hot).putInt(!hot && e.type == 2 ? 4 : 0).putInt(0x10000)
+            b.put(tag("PCPT")).putInt(0x1c).putInt(0x38).putInt(e.hot).putInt((!hot && e.type == 2 ? 4 : 0) | (e.active ? ACTIVE : 0)).putInt(0x10000)
                     .putShort((short) first).putShort((short) last).put((byte) e.type).put((byte) 0).putShort((short) 1000)
                     .putInt(e.timeMs).putInt(e.type == 2 ? e.loopMs : NONE).put(new byte[16]);
         }
@@ -253,24 +250,14 @@ public final class CueLists {
     private static byte[] tag(String s) { return s.getBytes(Charset.forName("US-ASCII")); }
 
     static byte[] readAll(File f) throws IOException {
-        ByteBuffer b = Bytes.map(f);
-        byte[] out = new byte[b.capacity()];
-        b.get(out);
-        return out;
-    }
-
-    private static void replace(File f, byte[] data) throws IOException {
-        File tmp = new File(f.getParentFile(), f.getName() + ".y1tmp");
-        FileOutputStream o = new FileOutputStream(tmp);
+        java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r");
         try {
-            o.write(data);
-            o.getFD().sync();
+            if (r.length() > 64 << 20) throw new IOException(f.getName() + " is too large");
+            byte[] out = new byte[(int) r.length()];
+            r.readFully(out);
+            return out;
         } finally {
-            o.close();
-        }
-        if (!tmp.renameTo(f)) {
-            // FAT cannot rename over an existing file on some kernels: remove, then rename
-            if (!f.delete() || !tmp.renameTo(f)) throw new IOException("Could not replace " + f.getName());
+            r.close();
         }
     }
 }

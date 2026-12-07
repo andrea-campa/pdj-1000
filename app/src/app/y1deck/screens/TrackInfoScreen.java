@@ -36,7 +36,7 @@ public final class TrackInfoScreen extends ListScreen {
         if (t == deck.track()) {
             List<Cue> cues = deck.cues();
             rows.add(new Row.Section("Cues · " + cues.size()));
-            rows.add(new Row.Nav(null, "Add a cue", "At the playhead, on the nearest beat", null, () -> deck.push(new AddCueScreen(deck))));
+            rows.add(new Row.Nav(null, "Add a cue", "At the playhead, quantized as set", null, () -> deck.push(new AddCueScreen(deck))));
             for (Cue c : cues) rows.add(new Row.CueItem(c, () -> deck.push(new CueScreen(deck, c))));
         }
 
