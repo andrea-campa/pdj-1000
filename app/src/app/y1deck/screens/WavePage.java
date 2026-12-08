@@ -26,8 +26,9 @@ import app.y1deck.ui.Ui;
  * The wheel picks a button, as in every list; a fast spin jumps to the next group. Centre presses
  * it. Some buttons take the wheel instead (the playhead and zoom buttons first on every page)
  * until Centre or Menu; meanwhile the waveform has a blue edge and says what the wheel moves.
- * Prev and Next jump cue to cue as on Now Playing; held, they change track. Centre held with
- * Prev/Next or the wheel still zooms.
+ * Prev picks the playhead button and Next the zoom button, both with the wheel taken at once, from
+ * any button; the same one again goes back to the button picked before the first of them, with the
+ * wheel if it had it. Held, they change track. Centre held with Prev/Next or the wheel still zooms.
  *
  * The caption explains a button for a moment after it is picked or takes the wheel, then says
  * what is going on. Mock: wavePage(), renderPage(), drawPage(), drawStrip().
@@ -60,6 +61,10 @@ abstract class WavePage extends Screen {
     protected boolean engaged;
     private long hintAt;
     private int zoomWas = -1;
+    /** The button selected before Prev or Next picked the playhead or zoom; -1 when they have not. */
+    private int back = -1;
+    /** True when that button had the wheel: going back gives it the wheel again. */
+    private boolean backEngaged;
     private int rows = 1;
     private int timeKey = Integer.MIN_VALUE;
     private String timeText, capText;
@@ -86,10 +91,10 @@ abstract class WavePage extends Screen {
 
     /** What the playhead and zoom buttons do; the page's own caption for the others. Mock: toolCaption. */
     private String toolCaption(String id) {
-        if (id.equals(JOG)) return engaged ? "Turn to move the playhead" + (fine() ? " in fine steps" : " by beats") + " · Centre when done" : "Centre, then turn the wheel to move the playhead";
+        if (id.equals(JOG)) return engaged ? "Turn to move the playhead" + (fine() ? " in fine steps" : " by beats") + " · Centre when done" : "Centre or Prev, then turn the wheel to move the playhead";
         if (id.equals(ZOOM)) {
             String z = Prefs.ZOOM_LABELS[deck.prefs.zoom()].toLowerCase(java.util.Locale.ROOT);
-            return engaged ? "Turn to zoom: " + z + " · Centre when done" : "Zoom " + z + " · Centre, then turn to change it";
+            return engaged ? "Turn to zoom: " + z + " · Centre when done" : "Zoom " + z + " · Centre or Next, then turn to change it";
         }
         return caption(id);
     }
@@ -190,17 +195,21 @@ abstract class WavePage extends Screen {
     @Override public void centre() {
         if (deck.track() == null) return;
         capAt = 0;
-        if (engaged) { release(); return; }
+        if (engaged) { back = -1; release(); return; }
         Tool t = tools.get(sel);
-        if (t.engage) {
-            engaged = true;
-            hintAt = SystemClock.uptimeMillis();
-            if (closeIn(t.id) && deck.prefs.zoom() > 0) { zoomWas = deck.prefs.zoom(); deck.prefs.zoom(0); } // grid work: straight to 1 beat
-        } else {
+        if (t.engage) engage();
+        else {
             run(t.id);
             hintAt = 0; // the caption shows the result
         }
         deck.redraw();
+    }
+
+    /** The selected button takes the wheel. */
+    private void engage() {
+        engaged = true;
+        hintAt = SystemClock.uptimeMillis();
+        if (closeIn(selected()) && deck.prefs.zoom() > 0) { zoomWas = deck.prefs.zoom(); deck.prefs.zoom(0); } // grid work: straight to 1 beat
     }
 
     private void release() {
@@ -211,12 +220,38 @@ abstract class WavePage extends Screen {
         deck.redraw();
     }
 
-    @Override public void onHide() { if (engaged) release(); }
+    @Override public void onHide() { back = -1; if (engaged) release(); }
 
     @Override public boolean press(Button b, boolean longPress) {
         capAt = 0;
-        if (b == Button.MENU && !longPress && engaged) { release(); return true; }
-        return false; // Prev and Next jump cue to cue, as on Now Playing
+        if (b == Button.MENU && !longPress && engaged) { back = -1; release(); return true; }
+        if ((b == Button.PREV || b == Button.NEXT) && !longPress && deck.track() != null) {
+            take(b == Button.PREV ? JOG : ZOOM);
+            return true;
+        }
+        return false; // held Prev and Next change track
+    }
+
+    /**
+     * Prev and Next: select the playhead or zoom button with the wheel already taken. The same one
+     * again gives the wheel back and selects the button picked before the first Prev or Next, which
+     * takes the wheel again if it had it then (GRID closes in to 1 beat again). Mock: takeTool.
+     */
+    private void take(String id) {
+        if (engaged && selected().equals(id)) {
+            release();
+            if (back >= 0) { sel = back; if (backEngaged) engage(); }
+            back = -1;
+            hintAt = SystemClock.uptimeMillis();
+            deck.redraw();
+            return;
+        }
+        if (back < 0) { back = sel; backEngaged = engaged; }
+        if (engaged) release();
+        sel = tools.indexOf(tool(id));
+        engaged = true;
+        hintAt = SystemClock.uptimeMillis();
+        deck.redraw();
     }
 
     private float barHeight(Ui ui) { return ui.px(ROW_GAP + rows * (BTN_H + ROW_GAP) + CAPTION); }

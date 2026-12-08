@@ -113,6 +113,7 @@ body{font-family:var(--font-text);font-size:15px;line-height:1.5;
 .ch.on{min-width:58px;height:64px;background:var(--sel-strong);color:#fff;font-size:32px;border-radius:2px}
 .ch.on.word{font-size:20px}
 .txt-hint{display:flex;justify-content:space-between;align-items:center;padding:0 14px;font-size:14px;color:var(--s-faint);border-top:1px solid var(--rule)}
+#txtCount.n{color:var(--s-dim)}
 @media (prefers-reduced-motion:reduce){.caret{animation:none}}
 .val{display:flex;align-items:center;gap:7px;font-size:20px;font-weight:500;color:var(--s-dim);flex:none}
 .row.editing .val{color:var(--s-fg)}
@@ -276,12 +277,12 @@ body.dragging .device{outline:2px dashed var(--accent);outline-offset:6px}
         <dt>Wheel</dt><dd><kbd>↑</kbd><kbd>↓</kbd>, your mouse wheel, or drag round the wheel</dd>
         <dt>Centre</dt><dd><kbd>Enter</kbd> or click the centre button</dd>
         <dt>Menu</dt><dd><kbd>Esc</kbd> goes back. On Home it returns to the player. Hold it to go home.</dd>
-        <dt>Prev · Next</dt><dd><kbd>←</kbd><kbd>→</kbd> jump to the previous or next cue. Hold to change track.</dd>
+        <dt>Prev · Next</dt><dd><kbd>←</kbd><kbd>→</kbd> jump to the previous or next cue; on Cues &amp; Loops and Beat Grid they pick the playhead and zoom buttons. Hold to change track.</dd>
         <dt>Play/Pause</dt><dd><kbd>Space</kbd></dd>
         <dt>Screen off</dt><dd>Hold <kbd>Enter</kbd> (Centre) for a moment. Any button turns it back on.</dd>
         <dt>Zoom</dt><dd>On Now Playing, hold <kbd>Enter</kbd> and press <kbd>←</kbd><kbd>→</kbd> or <kbd>↑</kbd><kbd>↓</kbd>. With the mouse, hold the centre button and scroll.</dd>
       </dl>
-      <p class="hint">Click the player once so it gets your keys. Prev, Next and Play/Pause work the same on every screen.</p>
+      <p class="hint">Click the player once so it gets your keys.</p>
     </section>
 
     <section>
@@ -309,7 +310,7 @@ body.dragging .device{outline:2px dashed var(--accent);outline-offset:6px}
       <h2 class="h">Decisions</h2>
       <ul>
         <li>rekordbox colours and layout. Minimum text size 12 px; titles 20 px.</li>
-        <li>Prev/Next: jump between hot and memory cues. Hold: change track.</li>
+        <li>Prev/Next: jump between hot and memory cues; on the Cues &amp; Loops and Beat Grid pages they pick the playhead and zoom buttons instead. Hold: change track.</li>
         <li>Tracks start at the beginning; Settings can start them at the first memory cue instead, like auto cue on a CDJ.</li>
         <li>Elapsed time by default; Settings can switch to remaining.</li>
         <li>Menu on Home: back to the player.</li>
@@ -779,20 +780,66 @@ function sendEdits(auto = false) {
 // Count plays (app: PlayerService.PLAY_COUNT_MS): once per load, after this much actual playing.
 const PLAY_COUNT_S = 30;
 
-/* ----- click-wheel text entry: wheel picks a character, Centre types it ----- */
-const CHARS = ['Done', '⌫', 'Space', ...'abcdefghijklmnopqrstuvwxyz', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', ...'0123456789', ...".,-!?'&()/:#"];
+/* ----- click-wheel text entry (app: TextEntryScreen) -----
+   Turn to pick a character, Centre types it, Prev deletes, Next adds a space, Play/Pause is Done. Held Prev clears everything; held Next
+   jumps to the next group (letters, capitals, digits, symbols, then Done). Search ignores case, so its wheel has capitals only, and like
+   a car satnav it skips characters that would leave no track or album matching, and counts the matching tracks as you type. */
+const TEXT_SYMBOLS = ".,-!?'&()/:#";
+// Done, ⌫ and Space, then (outside search) a–z, then A–Z, 0–9 and the symbols (app: TextEntryScreen.chars)
+const textChars = search => ['Done', '⌫', 'Space', ...(search ? '' : 'abcdefghijklmnopqrstuvwxyz'), ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', ...TEXT_SYMBOLS];
+const CHARS = textChars(false), SEARCH_CHARS = textChars(true);
+const textSet = v => v.opens ? SEARCH_CHARS : CHARS;
+// the group of a character, for held Next: 0 Done/⌫/Space, 1 a–z, 2 A–Z, 3 digits, 4 symbols (app: TextEntryScreen.group)
+const textGroup = (set, i) => i < 3 ? 0 : /[a-z]/.test(set[i]) ? 1 : /[A-Z]/.test(set[i]) ? 2 : /[0-9]/.test(set[i]) ? 3 : 4;
+const textLive = (v, i) => !v.alive || v.alive[i];
+// the next character that still leads somewhere, one step in direction d
+function textStep(v, i, d) {
+  const set = textSet(v), n = set.length;
+  for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (textLive(v, i)) return i; }
+  return i;
+}
+// search: which next characters leave some track or album matching (as the search matches), and how many tracks match now;
+// one pass per edit, not per turn (app: TextEntryScreen.refresh)
+function textAlive(v) {
+  if (!v.opens) return;
+  const set = SEARCH_CHARS, w = searchWords(v.draft), open = !v.draft || v.draft.endsWith(' ');
+  const last = open || !w.length ? '' : w[w.length - 1], whole = open ? w.length : w.length - 1;
+  const fields = [...TRACKS.map(t => [t.title, t.artist, fileName(t)].map(shape)), ...browseNames(1).map(([name]) => [shape(name)])];
+  const a = new Array(set.length).fill(false);
+  let any = false, m = 0;
+  fields.forEach((f, k) => {
+    if (!w.slice(0, whole).every(x => f.some(s => s.includes(x))) || (last && !f.some(s => s.includes(last)))) return;
+    any = true; // something still matches, even if nothing can follow
+    if (k < TRACKS.length && w.length) m++;
+    for (const s of f) for (let from = s.indexOf(last); from >= 0 && from + last.length < s.length; from = s.indexOf(last, from + 1)) {
+      const ci = set.indexOf(s[from + last.length], 3);
+      if (ci >= 3) a[ci] = true;
+    }
+  });
+  v.matches = w.length ? m : -1;
+  if (any) { a[0] = a[1] = a[2] = true; v.alive = a; } else v.alive = null; // nothing would match: skip nothing, so you are never stuck
+  if (!textLive(v, v.ci)) v.ci = textStep(v, v.ci, 1);
+}
 function renderText(v) {
-  if (v.draft == null) { v.draft = v.initial || ''; v.ci = 3; }
+  if (v.draft == null) { v.draft = v.initial || ''; v.ci = 3; textAlive(v); }
   bodyEl.innerHTML = `<div class="txt"><div class="txt-box" id="txtBox"></div><div class="txt-strip" id="txtStrip"></div>
-    <div class="txt-hint"><span>Centre types · ◀ delete · ▶ space · Menu cancels</span><span id="txtCount"></span></div></div>`;
+    <div class="txt-hint"><span>Centre types · ◀ delete · ▶ space · Play ${v.opens ? 'searches' : 'saves'}</span><span id="txtCount"></span></div></div>`;
   drawText(v);
 }
 function drawText(v) {
+  const set = textSet(v);
   $('#txtBox').innerHTML = `${esc(v.draft)}<span class="caret"></span>${v.draft ? '' : '<span class="ph">Turn the wheel to pick a letter</span>'}`;
-  const n = CHARS.length, cells = [];
-  for (let d = -3; d <= 3; d++) { const ch = CHARS[(v.ci + d + n) % n]; cells.push(`<span class="ch${d === 0 ? ' on' : ''}${ch.length > 1 ? ' word' : ''}">${esc(ch)}</span>`); }
+  const cells = [];
+  for (let d = -3; d <= 3; d++) {
+    let i = v.ci;
+    for (let k = 0; k < Math.abs(d); k++) i = textStep(v, i, Math.sign(d)); // neighbours skip dead characters too
+    const ch = set[i];
+    cells.push(`<span class="ch${d === 0 ? ' on' : ''}${ch.length > 1 ? ' word' : ''}">${esc(ch)}</span>`);
+  }
   $('#txtStrip').innerHTML = cells.join('');
-  $('#txtCount').textContent = `${v.draft.length}/${v.max}`;
+  const m = v.matches ?? -1, count = $('#txtCount');
+  count.textContent = m >= 0 ? (m ? `${m} track${m === 1 ? '' : 's'}` : 'No tracks') : `${v.draft.length}/${v.max}`;
+  count.classList.toggle('n', m >= 0);
 }
 function typeChar(v, ch) {
   if (ch === 'Done' && v.opens) return v.draft.trim() ? v.opens(v.draft.trim()) : toast('Type something to search for'); // app: TextEntryScreen.search
@@ -800,10 +847,25 @@ function typeChar(v, ch) {
   if (ch === '⌫') v.draft = v.draft.slice(0, -1);
   else if (v.draft.length >= v.max) return toast(`${v.max} characters at most`);
   else v.draft += ch === 'Space' ? ' ' : ch;
+  textAlive(v);
   drawText(v);
 }
+function textWheel(v, dir) {
+  const n = Math.abs(dir) * accel();
+  for (let k = 0; k < n; k++) v.ci = textStep(v, v.ci, Math.sign(dir)); // the alphabet goes round, so there is no end
+  drawText(v);
+  return true;
+}
 function textPress(v, zone, long) {
-  if (zone === 'prev' || zone === 'next') { if (!long) typeChar(v, zone === 'prev' ? '⌫' : 'Space'); return true; }
+  if (zone === 'prev') { if (long) { v.draft = ''; v.ci = 3; textAlive(v); drawText(v); } else typeChar(v, '⌫'); return true; } // held: clear it all, back to the first letter
+  if (zone === 'next') {
+    if (!long) { typeChar(v, 'Space'); return true; }
+    const set = textSet(v), g = textGroup(set, v.ci); // held: the start of the next group of characters
+    let i = v.ci;
+    for (let k = 0; k < set.length; k++) { i = (i + 1) % set.length; if (textGroup(set, i) !== g && textLive(v, i)) break; }
+    v.ci = i; drawText(v); return true;
+  }
+  if (zone === 'play') { typeChar(v, 'Done'); return true; }
   if (zone === 'menu' && !long) { state.stack.pop(); render('back'); return true; }
   return false;
 }
@@ -951,7 +1013,7 @@ const VIEWS = {
     }
     return rows;
   } },
-  text: { title: v => v.title, render: renderText, wheel: (v, dir) => { v.ci = (v.ci + dir * accel() + CHARS.length * 3) % CHARS.length; drawText(v); return true; }, centre: v => typeChar(v, CHARS[v.ci]), press: textPress },
+  text: { title: v => v.title, render: renderText, wheel: textWheel, centre: v => typeChar(v, textSet(v)[v.ci]), press: textPress },
   nowplaying: { title: () => 'Now Playing', render: renderNP, wheel: scrub, centre: () => push('deck') },
   // Centre on Now Playing: the three pages for the loaded track (app: DeckScreen)
   deck: { title: () => 'Deck', items: () => {
@@ -1043,7 +1105,8 @@ function trackGroup(v, tr) {
 }
 /* ----- wave pages (app: WavePage, CuePage, GridPage): detail waveform, buttons, a caption ----- */
 // The wheel picks a button, as in every list (a fast spin jumps a group); Centre presses it. The playhead and zoom buttons and some others
-// take the wheel instead until Centre or Menu. Prev/Next jump cue to cue as on Now Playing.
+// take the wheel instead until Centre or Menu. Prev picks the playhead button and Next the zoom button, wheel taken at once; the same one again goes back
+// to the button picked before the first of them, with the wheel if it had it. Held, they change track.
 const PAGE_BTN = 46, PAGE_GAP = 6, PAGE_CAPTION = 26, PAGE_BAR = PAGE_GAP + 2 * (PAGE_BTN + PAGE_GAP) + PAGE_CAPTION;
 const PAGE_STRIP = 24; // the whole-track strip under the waveform (app: WavePage.STRIP)
 // the caption explains a button for a moment after it is picked or takes the wheel, then shows what is happening (app: WavePage.HINT_MS)
@@ -1066,6 +1129,11 @@ const pageTool = v => VIEWS[v.type].P.tools[v.sel];
 // the wheel is silent while it moves the playhead or zooms, as on Now Playing; it clicks when it picks a button or changes a value
 const pageQuiet = v => v.engaged && ['jog', 'zoom'].includes(pageTool(v).id);
 function wavePage(P) {
+  // the selected button takes the wheel (app: WavePage.engage)
+  const engage = v => {
+    v.engaged = true; v.hintAt = performance.now();
+    if (P.closeIn?.includes(pageTool(v).id) && state.zoom > 0) { v.zoomWas = state.zoom; state.zoom = 0; } // grid work: straight to 1 beat
+  };
   const release = v => {
     v.engaged = false; v.hintAt = 0;
     if (v.zoomWas != null) { if (state.zoom === 0) state.zoom = v.zoomWas; v.zoomWas = null; } // back to your zoom, unless you changed it meanwhile
@@ -1089,16 +1157,30 @@ function wavePage(P) {
       v.sel = to; v.hintAt = performance.now(); drawPage(v); return true;
     },
     centre: v => {
-      if (v.engaged) return release(v);
+      if (v.engaged) { v.back = null; return release(v); }
       const t = pageTool(v);
-      if (t.engage && (!P.canEngage || P.canEngage(v, t.id))) {
-        v.engaged = true; v.hintAt = performance.now();
-        if (P.closeIn?.includes(t.id) && state.zoom > 0) { v.zoomWas = state.zoom; state.zoom = 0; } // grid work: straight to 1 beat
-        return drawPage(v);
-      }
+      if (t.engage) { engage(v); return drawPage(v); }
       P.run(v, t.id); v.hintAt = 0; drawPage(v); // the caption then shows the result
     },
-    press: (v, zone, long) => { if (zone === 'menu' && !long && v.engaged) { release(v); return true; } return false; } };
+    press: (v, zone, long) => {
+      if (zone === 'menu' && !long && v.engaged) { v.back = null; release(v); return true; }
+      if ((zone === 'prev' || zone === 'next') && !long) { takeTool(v, zone === 'prev' ? 'jog' : 'zoom'); return true; }
+      return false; // held Prev and Next change track
+    } };
+  // Prev and Next: select the playhead or zoom button with the wheel already taken. The same one again gives the wheel back and selects
+  // the button picked before the first Prev or Next, which takes the wheel again if it had it then (app: WavePage.take)
+  function takeTool(v, id) {
+    if (v.engaged && pageTool(v).id === id) {
+      release(v);
+      if (v.back != null) { v.sel = v.back; if (v.backEngaged) engage(v); }
+      v.back = null; v.hintAt = performance.now();
+      return drawPage(v);
+    }
+    if (v.back == null) { v.back = v.sel; v.backEngaged = !!v.engaged; }
+    if (v.engaged) release(v);
+    v.sel = P.tools.findIndex(t => t.id === id); v.engaged = true; v.hintAt = performance.now();
+    drawPage(v);
+  }
 }
 function renderPage(v) {
   v.page = true; v.sel ??= 0; v.hintAt = performance.now();
@@ -1107,8 +1189,8 @@ function renderPage(v) {
   drawPage(v);
 }
 function toolCaption(v, P, t) {
-  if (t.id === 'jog') return v.engaged ? `Turn to move the playhead${P.fine() ? ' in fine steps' : ' by beats'} · Centre when done` : 'Centre, then turn the wheel to move the playhead';
-  if (t.id === 'zoom') return v.engaged ? `Turn to zoom: ${zoomLabel(ZOOM_BARS[state.zoom]).toLowerCase()} · Centre when done` : `Zoom ${zoomLabel(ZOOM_BARS[state.zoom]).toLowerCase()} · Centre, then turn to change it`;
+  if (t.id === 'jog') return v.engaged ? `Turn to move the playhead${P.fine() ? ' in fine steps' : ' by beats'} · Centre when done` : 'Centre or Prev, then turn the wheel to move the playhead';
+  if (t.id === 'zoom') return v.engaged ? `Turn to zoom: ${zoomLabel(ZOOM_BARS[state.zoom]).toLowerCase()} · Centre when done` : `Zoom ${zoomLabel(ZOOM_BARS[state.zoom]).toLowerCase()} · Centre or Next, then turn to change it`;
   return P.caption(v, t.id);
 }
 function drawPage(v) {
@@ -1187,7 +1269,7 @@ const CUE_PAGE = {
       if (c) return `${cueName(c)} · Centre ${c.out != null ? 'jumps and loops' : `jumps to ${fmtTenth(c.t)}`}`;
       return state.loop ? `Hot cue ${LETTERS[id]} is free · Centre saves the loop here` : `Hot cue ${LETTERS[id]} is free · Centre sets it ${here}`;
     }
-    if (id === 'del') { if (v.undo) return `Centre puts back ${cueName(v.undo.c)}`; const c = cueAtPlayhead(tr); return !c ? 'No cue at the playhead: jump to one with Prev or Next' : `Delete ${cueName(c)} at the playhead`; }
+    if (id === 'del') { if (v.undo) return `Centre puts back ${cueName(v.undo.c)}`; const c = cueAtPlayhead(tr); return !c ? 'No cue at the playhead: move the playhead onto one' : `Delete ${cueName(c)} at the playhead`; }
     if (id === 'mem') return state.loop ? 'Save this loop as a memory loop' : `Set a memory cue ${here}`;
     if (id === 'loop') return state.loop ? 'Exit the loop' : `Loop ${size} from ${here}`;
     if (id === 'size') return v.engaged ? 'Turn to set the loop size: 1/8 to 16 beats · Centre when done' : `Loop size ${size}${state.loop ? ', the running loop too' : ''} · Centre, then turn to change it`;
@@ -1215,7 +1297,7 @@ const CUE_PAGE = {
     if (id === 'del') {
       if (v.undo) { tr.cues.push(v.undo.c); sortCues(tr); edited(tr); v.undo = null; return; } // undo, in place of asking first
       const c = cueAtPlayhead(tr);
-      if (!c) return toast('Jump to a cue with Prev or Next to delete it');
+      if (!c) return toast('Move the playhead onto a cue to delete it');
       tr.cues.splice(tr.cues.indexOf(c), 1); edited(tr); v.undo = { c, until: performance.now() + 5000 };
       return;
     }
@@ -1324,14 +1406,14 @@ const NOTES = {
   nowplaying: ['The cover from the export fills the left of the header at 124 px, as in rekordbox\'s player; the app reads the larger _m artwork for it. Title, artist with the track colour dot, your My Tags, then time, BPM and key sit beside it.', 'Detail waveform: 4 bars around the playhead by default, with a rekordbox-style beat grid (white beat lines, red bar lines). Hot cues are lettered flags; memory cues are red markers.', 'Zoom: hold Centre and press Prev/Next, or hold Centre and turn the wheel. Eight steps from 1 beat to 32 bars; the level shows in the corner. Close in, each column of the analysis shows as a step: rekordbox keeps 150 a second. Beat lines hide past 8 bars so the grid stays readable.', 'Overview laid out like a CDJ: memory cues as red triangles above, lettered hot cues below, a tick every minute, played part grey, white playhead triangle.', 'Turn the wheel to scrub by beats; spin fast to move by bars. The bottom-left corner of the waveform counts bar and beat (BAR 12.3), live while playing. Scrubbing and zooming make no click, as on an iPod.', 'No button makes a popup to confirm what it did, here or anywhere: the screen shows the result. Only a button that cannot act says why, and not here.', 'My Tags show as grey chips under the artist, in place of a next-cue countdown, so they never read as part of the title or artist. Chips that do not fit become +2 and so on. The most useful category comes first: Situation, then Components, then Genre. The top bar shows the clock.', 'Volume: hold Play/Pause and turn the wheel, on any screen; a bar shows the level. The Y1 has no volume buttons. Play/Pause acts when you let go, so a turn never pauses. Settings has the same Volume as a row.', 'A plain Centre press opens Deck: Cues & Loops, Beat Grid and Track Info. It acts when you let go, so it never fires during a zoom.', 'A loop shows as an orange tint with lines at its ends and LOOP in the corner, and as an orange band on the overview.', 'App only: the queue, track and position are saved as you go. If Android closes the app, it opens again on this screen with the same track, paused where it was, and the same list as its queue.', 'App only: when an alarm or another app takes the sound for a moment, playback pauses and carries on by itself afterwards. A pause you make yourself stays paused.'],
   info: ['What you can change sits at the top: rating, colour and comment. Rating and colour edit in place (Centre, turn, Centre); comment opens its own screen. My Tags only show: rekordbox does not take them from a device, so they are changed in rekordbox.', 'Cues come next, for the loaded track. Add a cue sets a memory or hot cue at the playhead. Centre on a cue opens Jump, Name, Colour and Delete. Delete asks for a second press.', 'Analysis data (album, BPM, key, length, format) is listed last and is read-only.', 'Whether edits made here reach rekordbox through Update Collection is what the sync test in the other session is checking. Cues are the safe part.'],
   deck: ['Centre on Now Playing opens this menu for the loaded track: Cues & Loops, Beat Grid and Track Info. Menu on a page comes back here.'],
-  cues: ['Laid out like rekordbox\'s CUE/LOOP tab: the detail waveform on top, buttons below, and a line saying what the selected button does, with the time on the right.', 'The wheel picks a button, as in every list; a fast spin jumps a group (Playhead and Zoom, Memory, loop, the bin, pads, Q). Centre presses it. It clicks as it moves, and stays quiet while it moves the playhead or zooms.', 'Under the waveform a thin strip shows the whole track: the played part grey, the part the waveform shows lighter, memory cues as red marks on top, hot cues as coloured marks below, the loop in orange and the playhead in white.', 'The line under the buttons explains a button for a moment after you pick it, then shows what is going on: the cue at the playhead or the loop that is running, and how far the next cue is (next: B in 8 bars). Pressing a button goes straight to its result.', 'While a button has the wheel, the waveform gets a blue edge and its corner says what the wheel moves: WHEEL: PLAYHEAD, ZOOM, LOOP SIZE or QUANTIZE.', 'The playhead and zoom buttons (icons) come first on both pages, side by side. The playhead button hands the wheel to the playhead: by beats while quantize is on, in fine steps when it is off. The magnifier does the same for the zoom, 1 beat to 32 bars; Centre held with the wheel still zooms too. Centre or Menu gives the wheel back to the buttons.', 'Prev and Next jump to the previous and next cue, as on Now Playing; held, they change track.', 'Pads A to H: a set pad (in its colour) jumps to its cue; a free one (just an outline) sets a hot cue at the playhead, quantized. Pressed while a loop runs, a free pad keeps the loop as a hot loop (shown A∞), and pressing it later jumps there and loops.', 'Memory sets a memory cue, or while a loop runs keeps it as a memory loop. The bin, on its own at the end of the row, deletes whatever is at the playhead (hot cue, hot loop, memory cue or memory loop; the line below names it) at once: jump to it with Prev or Next first. For five seconds the bin turns into an undo arrow that puts it back, so nothing asks first.', 'LOOP starts or ends a loop. The size button beside it, and Q, take the wheel the same way: Centre, turn, Centre.', 'Active loops: a saved loop can be armed in Track Info (Centre on the cue, Active loop On); it then starts by itself when the track reaches it, as on a CDJ. The XDJ-RX3 marks it with bit 0x1000 in the cue file. Whether rekordbox imports hot loops and the active flag is still to be checked on a card.'],
-  grid: ['GRID tab: only what rekordbox takes back from a deck, the position of the whole grid. rekordbox\'s tempo, ×2, ½ and tap buttons are left out, because a deck cannot write them.', 'The wheel picks a button. The playhead button hands it to the playhead in fine steps, so you can stop exactly on a kick; zoom in to 1 beat with the magnifier to see it, where a step is about 2 ms. Then SET HERE moves the nearest beat line onto the playhead. Pressed again without moving, it reads MAKE IT BAR 1 and moves the nearest red bar line there, which makes that beat the downbeat.', 'CLICK plays a tick on every grid beat while the track plays, louder on bar 1, so you can hear whether the grid is early or late. It is sound only and saves nothing; it stops when you leave the page.', 'The line under the buttons shows the bar and beat and how far the nearest beat line is from the playhead, in ms.', '◀|||▶ GRID takes the wheel for the grid itself and zooms straight to 1 beat (giving the wheel back returns to your zoom): 1 ms a step, 10 ms spinning fast. ◀ ½ and ½ ▶ move the grid half a beat, as the XDJ-RX3\'s touch buttons do. RESET goes back to rekordbox\'s grid. Centre or Menu gives the wheel back.', 'Every one of these changes the grid offset the XDJ-RX3 saves in the analysis file (at most four beats and 100 ms either way), so it is saved with the other edits. The offset shows bottom left.'],
+  cues: ['Laid out like rekordbox\'s CUE/LOOP tab: the detail waveform on top, buttons below, and a line saying what the selected button does, with the time on the right.', 'The wheel picks a button, as in every list; a fast spin jumps a group (Playhead and Zoom, Memory, loop, the bin, pads, Q). Centre presses it. It clicks as it moves, and stays quiet while it moves the playhead or zooms.', 'Under the waveform a thin strip shows the whole track: the played part grey, the part the waveform shows lighter, memory cues as red marks on top, hot cues as coloured marks below, the loop in orange and the playhead in white.', 'The line under the buttons explains a button for a moment after you pick it, then shows what is going on: the cue at the playhead or the loop that is running, and how far the next cue is (next: B in 8 bars). Pressing a button goes straight to its result.', 'While a button has the wheel, the waveform gets a blue edge and its corner says what the wheel moves: WHEEL: PLAYHEAD, ZOOM, LOOP SIZE or QUANTIZE.', 'The playhead and zoom buttons (icons) come first on both pages, side by side. The playhead button hands the wheel to the playhead: by beats while quantize is on, in fine steps when it is off. The magnifier does the same for the zoom, 1 beat to 32 bars; Centre held with the wheel still zooms too. Centre or Menu gives the wheel back to the buttons.', 'Shortcuts: Prev picks the playhead button and Next the zoom button, from any button and with the wheel already taken, so you can turn straight away. Pressing the same one again gives the wheel back and returns to the button you were on before the first Prev or Next, however often you went back and forth between them; if that button had the wheel (GRID, Q, the loop size), it gets it back. Held, they change track. The same goes for Beat Grid.', 'Pads A to H: a set pad (in its colour) jumps to its cue; a free one (just an outline) sets a hot cue at the playhead, quantized. Pressed while a loop runs, a free pad keeps the loop as a hot loop (shown A∞), and pressing it later jumps there and loops.', 'Memory sets a memory cue, or while a loop runs keeps it as a memory loop. The bin, on its own at the end of the row, deletes whatever is at the playhead (hot cue, hot loop, memory cue or memory loop; the line below names it) at once: move the playhead onto it first. For five seconds the bin turns into an undo arrow that puts it back, so nothing asks first.', 'LOOP starts or ends a loop. The size button beside it, and Q, take the wheel the same way: Centre, turn, Centre.', 'Active loops: a saved loop can be armed in Track Info (Centre on the cue, Active loop On); it then starts by itself when the track reaches it, as on a CDJ. The XDJ-RX3 marks it with bit 0x1000 in the cue file. Whether rekordbox imports hot loops and the active flag is still to be checked on a card.'],
+  grid: ['GRID tab: only what rekordbox takes back from a deck, the position of the whole grid. rekordbox\'s tempo, ×2, ½ and tap buttons are left out, because a deck cannot write them.', 'Prev picks the playhead button and Next the zoom button, with the wheel already taken; the same one again goes back to the button you were on before, with the wheel if it had it (GRID closes in to 1 beat again). Held, they change track.', 'The wheel picks a button. The playhead button hands it to the playhead in fine steps, so you can stop exactly on a kick; zoom in to 1 beat with the magnifier to see it, where a step is about 2 ms. Then SET HERE moves the nearest beat line onto the playhead. Pressed again without moving, it reads MAKE IT BAR 1 and moves the nearest red bar line there, which makes that beat the downbeat.', 'CLICK plays a tick on every grid beat while the track plays, louder on bar 1, so you can hear whether the grid is early or late. It is sound only and saves nothing; it stops when you leave the page.', 'The line under the buttons shows the bar and beat and how far the nearest beat line is from the playhead, in ms.', '◀|||▶ GRID takes the wheel for the grid itself and zooms straight to 1 beat (giving the wheel back returns to your zoom): 1 ms a step, 10 ms spinning fast. ◀ ½ and ½ ▶ move the grid half a beat, as the XDJ-RX3\'s touch buttons do. RESET goes back to rekordbox\'s grid. Centre or Menu gives the wheel back.', 'Every one of these changes the grid offset the XDJ-RX3 saves in the analysis file (at most four beats and 100 ms either way), so it is saved with the other edits. The offset shows bottom left.'],
   search: ['Search works as on the XDJ-RX3: every word you type must be found in the title, artist or file name, in any order, upper and lower case alike.', 'Artists and albums whose names match come first, then the matching tracks in title order.', 'Search again opens the text screen with what you typed. An empty search is not run.'],
   browse: ['Artists, Albums, Genres and Keys list every name in the export with its number of tracks; keys go in Camelot order. Spin fast to jump by first letter.', 'History lists what played on this player, by day, and any history a CDJ or XDJ left in the export.', 'A track counts as played on this player after 30 seconds, whether or not Count plays is on.'],
   history: ['On this player: the days you played tracks here, newest first, each in the order they played. The app keeps the last 1000 plays.', 'From the export: histories a CDJ or XDJ wrote to the card. rekordbox empties them when it imports them, so this is often empty.'],
   addCue: ['Sets a cue at the playhead, quantized as set in Deck. The time is taken when this screen opens, so a playing track does not move it while you choose.', 'Memory cue, or hot cue A to H. A slot already in use says which cue it replaces.', 'The new cue appears on both waveforms straight away and is kept with your other edits on the player.'],
   cue: ['Jump is selected first, so Centre twice still jumps straight to the cue.', 'Colour can be changed only on a hot cue made on the player. One that came from rekordbox shows Set in rekordbox: rekordbox ignores a new colour on a hot cue it already has.', 'Delete needs a second Centre press; Menu backs out.'],
-  text: ['Typing on a click wheel: turn to pick a character, Centre types it. Prev deletes, Next adds a space.', 'Pick Done to save. Menu leaves without saving.'],
+  text: ['Typing on a click wheel: turn to pick a character, Centre types it. Prev deletes, Next adds a space. Play/Pause is Done: it saves, or runs the search, without turning back to Done. Menu leaves without saving.', 'Held Prev clears everything. Held Next jumps to the start of the next group: small letters, capitals, digits, symbols, then Done.', 'Search ignores case, so its wheel has capitals only: about half the turning. Comments and cue names keep both.', 'Search works like a car satnav: after each letter the wheel skips every character that would leave no track or album matching, and the bottom right counts the tracks that match so far (12 tracks). Often three or four letters are enough. If nothing matches at all, nothing is skipped, so you are never stuck. Try it: Home, Search.'],
   eq: ['Settings → Equalizer. Five bands at 60, 230, 910, 3.6K and 14K Hz, ±12 dB in 1 dB steps, as the Y1\'s own audio effects offer.', 'The wheel picks a button; Centre on a band or Preset gives it the wheel (blue edge, WHEEL: in the corner) until Centre or Menu. A fast spin moves a band 3 dB at a time.', 'Turning a band starts a Custom curve from the preset you were on; Custom keeps it. FLAT puts every band back to 0. Changing anything turns the equalizer on.', 'The caption says in words what the curve does (more bass, scooped mids…). Load a real file on Now Playing to hear it: the mock runs the music through matching filters.', 'GRAPHIC / PARAMETRIC switches mode; each mode keeps its own settings. Parametric starts with one bell at 1 kHz. + adds a band (up to 7) in the middle of the widest empty stretch and gives it the wheel straight away; Centre on the trash gives the wheel to picking a band (it turns red on the graph and in the buttons); Centre deletes it, Menu keeps it, and pressing the trash again within 5 s brings it back. RESET goes back to one band. Centre on a band gives the wheel its frequency (1/6 octave a click), Centre again its gain, again its width (0.2 to 4 octaves), again its shape (bell, low shelf, high shelf), and once more lets go; the bands then sort by frequency. The lighter column shows the selected band\'s width.', 'Parametric is played through the Y1\'s five fixed bands, so the dashed line shows what you actually hear: wide moves come through, narrow ones only roughly. The mock\'s audio plays the dashed line too.', 'App: android.media.audiofx.Equalizer on the player\'s audio session; each of the device\'s bands is set to this curve at its centre frequency, so it works whatever bands the firmware has.'],
   about: ['Settings → About this player. The app reads everything live; the mock shows sample numbers.', 'Storage: free space on the SD card and the internal memory, with a bar that turns red under 10% free.', 'Right now: CPU and memory in use, and the battery, refreshed every second while this screen is open.', 'Firmware is the Y1\'s own version and build date, with the Android version under it.'],
   settings: ['The same settings as the app on the player. Change one, then hold Menu and open Now Playing to compare.', 'Playhead: Centre, or Left at a quarter of the width so you see more of what is coming.', 'Start at: Beginning, or First memory cue (like auto cue on a CDJ). Pick a track from a playlist to see it.', 'Wheel click: with Sound on, Click sound and Click volume appear. Each sound previews as you turn through it, and they are the same sounds the app plays. The vibration options buzz on a phone; on a computer a quieter or louder thock stands in.', 'Hold Centre (Enter) for 0.6 s to turn the screen off. The first press after that only wakes it.', 'Count plays: On adds one to the track\'s Plays (Track Info) once it has played for 30 seconds in all, pauses not counted; once per load.', 'Save edits to the export writes the edits into the export\'s Device Library Plus database and cue files, so rekordbox\'s Update Collection takes them. Plays go in as a play history, as a CDJ records them; rekordbox raises each track\'s play count and clears that history from the card. The mock only shows the steps.', 'Save automatically: On saves each change into the export 3 seconds after the last one, so the card is always ready for Update Collection.', 'Brightness: ten steps from 10% to 100%; it changes as you turn. The app sets it for its own window, so the Y1\'s other screens keep theirs. A monitor can\'t go as dark as the Y1, so the mock only hints at the low end.', 'Volume: also hold Play/Pause and turn the wheel on any screen; Play/Pause then acts when you let go, and not at all after a turn.', 'Repeat: Whole list goes back to the first track after the last, and holding Next or Prev wraps round too. This track plays the same track again from its start point.'],

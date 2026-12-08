@@ -151,7 +151,7 @@ public final class CuePage extends WavePage {
             case DEL: {
                 if (undo != null) return "Centre puts back " + name(undo);
                 Cue c = atPlayhead();
-                return c == null ? "No cue at the playhead: jump to one with Prev or Next" : "Delete " + name(c) + " at the playhead";
+                return c == null ? "No cue at the playhead: move the playhead onto one" : "Delete " + name(c) + " at the playhead";
             }
             case MEM: return looping ? "Save this loop as a memory loop" : "Set a memory cue " + here;
             case LOOP: return looping ? "Exit the loop" : "Loop " + size + " from " + here;
@@ -222,7 +222,7 @@ public final class CuePage extends WavePage {
             return;
         }
         Cue c = atPlayhead();
-        if (c == null) { deck.toast("Jump to a cue with Prev or Next to delete it"); return; }
+        if (c == null) { deck.toast("Move the playhead onto a cue to delete it"); return; }
         deck.cues().remove(c);
         deck.cuesEdited();
         undo = c;
