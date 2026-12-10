@@ -27,7 +27,7 @@ import app.y1deck.ui.Ui;
  *
  */
 public final class EqScreen extends Screen {
-    private static final float BTN_H = 46, ROW_GAP = 6, GAP = 4, GROUP_GAP = 12, CAPTION = 26;
+    private static final float BTN_H = 46, ROW_GAP = 6, GAP = 4, GROUP_GAP = 12, CAPTION = 32;
     private static final long HINT_MS = 2500, UNDO_MS = 5000;
     private static final String[] PARAMS = { "FREQ", "GAIN", "WIDTH", "SHAPE" };
     private static final int DELETE = 0xFFF06A5A;
@@ -265,25 +265,23 @@ public final class EqScreen extends Screen {
         for (int r = 0; r < 2; r++) drawRow(c, ui, tools, r, gB + ui.px(ROW_GAP + r * (BTN_H + ROW_GAP)), w, picking);
         boolean hint = now - hintAt < HINT_MS;
         String right = !e.on ? "" : e.parametric ? "Parametric" : Eq.PRESET_NAMES[e.preset];
-        float base = top + h - ui.px(9), rw = ui.measure(right, 15, true);
-        ui.text(c, right, w - ui.px(12), base, 15, Ui.FG, true, 0, 1);
-        ui.text(c, hint ? caption(t) : status(), ui.px(12), base, 15, engaged && hint ? Ui.ACCENT : Ui.DIM, false, w - rw - ui.px(36), -1);
+        WavePage.caption(c, ui, hint ? caption(t) : status(), hint, engaged && hint, right, top + h - ui.px(10), w);
     }
 
     private void drawGraph(Canvas c, Ui ui, T t, boolean picking, float top, float w, float bottom) {
-        float L = ui.px(40), R = ui.px(16), T0 = top + ui.px(14), B = ui.px(22), gw = w - L - R, gh = bottom - T0 - B, mid = T0 + gh / 2;
+        float L = ui.px(46), R = ui.px(16), T0 = top + ui.px(20), B = ui.px(26), gw = w - L - R, gh = bottom - T0 - B, mid = T0 + gh / 2;
         ui.rect(c, 0, top, w, bottom, Ui.WAVE_BG);
         for (int db = 12; db >= -12; db -= 6) {
             float y = y(db, mid, gh);
             ui.rect(c, L, Math.round(y), L + gw, Math.round(y) + 1, db == 0 ? 0xFF4A4A4A : 0xFF262626);
-            ui.text(c, db == 0 ? "0" : Eq.sign(db), L - ui.px(8), y + ui.px(4.5f), 13, 0xFF7A7A7A, false, 0, 1);
+            ui.text(c, db == 0 ? "0" : Eq.sign(db), L - ui.px(8), y + ui.px(6), 17, Ui.FAINT, false, 0, 1);
         }
         int[] fs = { 100, 1000, 10000 };
         String[] fl = { "100", "1K", "10K" };
         for (int i = 0; i < 3; i++) {
             float x = x(fs[i], L, gw);
             ui.rect(c, Math.round(x), T0, Math.round(x) + 1, T0 + gh, 0xFF262626);
-            ui.text(c, fl[i], x, bottom - ui.px(5.5f), 13, 0xFF7A7A7A, false, 0, 0);
+            ui.text(c, fl[i], x, bottom - ui.px(6), 17, Ui.FAINT, false, 0, 0);
         }
         int alpha = e.on ? 255 : 77;
         int focusBand = e.parametric ? (t.band >= 0 ? t.band : picking ? pick : -1) : t.band;
@@ -330,17 +328,17 @@ public final class EqScreen extends Screen {
             int f = e.parametric ? e.para.get(i).f : Eq.BANDS[i], db = e.parametric ? e.para.get(i).g : g[i];
             float hx = x(f, L, gw), hy = y(db, mid, gh);
             boolean mine = focusBand == i, eng = mine && engaged;
-            int hot = eng ? (picking ? DELETE : Ui.ACCENT) : 0, r = (int) ui.px(mine ? 8 : 6);
+            int hot = eng ? (picking ? DELETE : Ui.ACCENT) : 0, r = (int) ui.px(mine ? 10 : 8);
             int fill = hot != 0 ? hot : mine ? Ui.FG : Ui.INK, ring = hot != 0 ? hot : Ui.FG;
             ui.dot(c, hx, hy, r, dim(fill));
             ui.ring(c, hx, hy, r + ui.px(1), ui.px(2), dim(ring));
-            if (e.parametric) ui.text(c, String.valueOf(i + 1), hx, hy + ui.px(3.5f), 10, dim(mine || eng ? Ui.INK : Ui.FG), true, 0, 0);
-            float ly = db >= 0 ? hy - ui.px(12) : hy + ui.px(22);
-            ui.text(c, Eq.sign(db), hx, ly, 14, dim(mine ? Ui.FG : Ui.DIM), mine, 0, 0);
+            if (e.parametric) ui.text(c, String.valueOf(i + 1), hx, hy + ui.px(5), 14, dim(mine || eng ? Ui.INK : Ui.FG), true, 0, 0);
+            float ly = db >= 0 ? hy - ui.px(14) : hy + ui.px(28);
+            ui.text(c, Eq.sign(db), hx, ly, 19, dim(mine ? Ui.FG : Ui.DIM), mine, 0, 0);
         }
         String taken = !engaged ? null : t.id.equals("preset") ? "PRESET" : picking ? "DELETE A BAND" : e.parametric ? "BAND " + (t.band + 1) + " " + PARAMS[param] : Eq.HZ[t.band] + " HZ";
-        ui.text(c, taken != null ? "WHEEL: " + taken : e.parametric ? "dB · - - - what the Y1 plays" : "dB", w - R, T0 + ui.px(6), 13, taken != null ? Ui.ACCENT : 0xFF7A7A7A, true, 0, 1);
-        if (!e.on) ui.text(c, "EQ OFF", L + gw / 2, mid - ui.px(14), 22, Ui.FG, true, 0, 0);
+        ui.text(c, taken != null ? "WHEEL: " + taken : e.parametric ? "dB · - - - what the Y1 plays" : "dB", w - R, top + ui.px(18), 17, taken != null ? Ui.ACCENT : Ui.FAINT, true, 0, 1);
+        if (!e.on) ui.text(c, "EQ OFF", L + gw / 2, mid - ui.px(37), 27, Ui.FG, true, 0, 0);
         if (taken != null) { // a blue edge all round the graph, not a side bar
             float ed = ui.px(2);
             ui.rect(c, 0, top, w, top + ed, Ui.ACCENT);

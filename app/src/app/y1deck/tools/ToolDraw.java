@@ -14,7 +14,7 @@ import app.y1deck.ui.Ui;
 final class ToolDraw {
     private ToolDraw() {}
 
-    static final float HINT = 34, HEAD = 36;
+    static final float HINT = 42, HEAD = 42;
     private static final float GAP = 6, LAMP_W = 56, LAMP_H = 16, LAMP_GAP = 10;
 
     /** One line of the column. lamps >= -1 draws four beat lamps instead of text (-1: none lit). */
@@ -25,10 +25,10 @@ final class ToolDraw {
         }
     }
 
-    static Item big(String s) { return new Item(s, 76, 80, Ui.FG, true, -2); }
-    static Item unit(String s) { return new Item(s.toUpperCase(Locale.ROOT), 15, 26, Ui.FAINT, true, -2); }
-    static Item line(String s) { return new Item(s, 19, 24, Ui.FG, false, -2); }
-    static Item dim(String s) { return new Item(s, 19, 24, Ui.DIM, false, -2); }
+    static Item big(String s) { return new Item(s, 84, 86, Ui.FG, true, -2); }
+    static Item unit(String s) { return new Item(s.toUpperCase(Locale.ROOT), 20, 28, Ui.FAINT, true, -2); }
+    static Item line(String s) { return new Item(s, 24, 30, Ui.FG, false, -2); }
+    static Item dim(String s) { return new Item(s, 24, 30, Ui.DIM, false, -2); }
     static Item lamps(int lit) { return new Item(null, 0, LAMP_H + 12, 0, false, lit); }
 
     /** Draws the items centred in the area; empty text lines are skipped. */
@@ -42,7 +42,10 @@ final class ToolDraw {
             if (it.lamps < -1 && (it.text == null || it.text.isEmpty())) continue;
             float ih = ui.px(it.height);
             if (it.lamps >= -1) lampsAt(c, ui, w / 2, y + ih / 2, it.lamps);
-            else ui.text(c, it.text, w / 2, ui.baseline(y, ih, it.size), it.size, it.color, it.bold, w - ui.px(48), 0);
+            else {
+                float size = ui.fit(it.text, it.size, Math.min(it.size, 18), it.bold, w - ui.px(32));
+                ui.text(c, it.text, w / 2, ui.baseline(y, ih, size), size, it.color, it.bold, w - ui.px(32), 0);
+            }
             y += ih + ui.px(GAP);
         }
     }
@@ -63,20 +66,21 @@ final class ToolDraw {
         float hh = ui.px(HEAD);
         ui.rect(c, 0, top, w, top + hh, Ui.HEAD);
         ui.rect(c, 0, top + hh - 1, w, top + hh, Ui.RULE);
-        float base = ui.baseline(top, hh, 16);
-        float rw = right.isEmpty() ? 0 : ui.text(c, right, w - ui.px(14), base, 16, Ui.DIM, true, 0, 1);
-        ui.text(c, left, ui.px(14), base, 16, Ui.DIM, true, w - rw - ui.px(40), -1);
+        float base = ui.baseline(top, hh, 21);
+        float rw = right.isEmpty() ? 0 : ui.text(c, right, w - ui.px(14), base, 21, Ui.DIM, true, 0, 1);
+        ui.text(c, left, ui.px(14), base, 21, Ui.DIM, true, w - rw - ui.px(40), -1);
     }
 
     static void hint(Canvas c, Ui ui, float top, float w, float h, String hint) {
         float y = top + h - ui.px(HINT);
         ui.rect(c, 0, y, w, y + 1, Ui.RULE);
-        ui.text(c, hint, ui.px(14), ui.baseline(y, ui.px(HINT), 14), 14, Ui.FAINT, false, w - ui.px(28), -1);
+        float size = ui.fit(hint, 20, 17, false, w - ui.px(28));
+        ui.text(c, hint, ui.px(14), ui.baseline(y, ui.px(HINT), size), size, Ui.FAINT, false, w - ui.px(28), -1);
     }
 
     /** A paragraph centred in the area. */
     static void paragraph(Canvas c, Ui ui, float top, float w, float h, String text) {
-        StaticLayout l = ui.wrap(text, 19, Ui.DIM, false, w - ui.px(48));
+        StaticLayout l = ui.wrap(text, 24, Ui.DIM, false, w - ui.px(48));
         ui.draw(c, l, ui.px(24), top + (h - l.getHeight()) / 2);
     }
 

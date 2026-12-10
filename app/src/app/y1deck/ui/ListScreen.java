@@ -164,7 +164,7 @@ public abstract class ListScreen extends Screen {
             ui.round(c, width - ui.px(6), ty, width - ui.px(2), ty + th, ui.px(2), 0x4DFFFFFF);
         }
         if (jumpLabel != null && SystemClock.uptimeMillis() < jumpUntil) {
-            float size = 56, bw = Math.max(ui.px(120), ui.measure(jumpLabel, size, true) + ui.px(48)), bh = ui.px(120);
+            float size = 64, bw = Math.max(ui.px(120), ui.measure(jumpLabel, size, true) + ui.px(48)), bh = ui.px(120);
             float l = (width - bw) / 2, t = top + (height - bh) / 2;
             ui.round(c, l - 1, t - 1, l + bw + 1, t + bh + 1, ui.px(6), 0xFF444444);
             ui.round(c, l, t, l + bw, t + bh, ui.px(6), 0xF7282828);

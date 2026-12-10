@@ -20,7 +20,7 @@ import app.y1deck.ui.Ui;
  *
  */
 final class DetailWave {
-    private static final float FLAG = 13;
+    private static final float FLAG = 19;
     /** The active loop: a tint over the looped part and lines at its ends. */
     static final int LOOP = 0xFFF59331, LOOP_TINT = 0x40F59331;
 
@@ -172,14 +172,14 @@ final class DetailWave {
         ui.rect(c, left, top, left + w, top + h, Ui.WAVE_BG);
         boolean three = deck.prefs.waveform() == Prefs.WAVE_3BAND && a.bands != null;
         int cols = three ? a.bandColumns() : a.detailColumns();
-        float flag = ui.px(15), waveTop = top + flag, mid = waveTop + (h - flag) / 2, half = (h - flag) / 2 - ui.px(3);
+        float flag = ui.px(21), waveTop = top + flag, mid = waveTop + (h - flag) / 2, half = (h - flag) / 2 - ui.px(3);
         float beat = 60000f / (t.bpm() > 0 ? t.bpm() : 120f);
         long dt = glideAt == 0 ? 0 : android.os.SystemClock.uptimeMillis() - glideAt;
         float bars = Prefs.ZOOM_BARS[zoom], shown = glideBars(bars, dt);
         float at = Prefs.PLAYHEAD[deck.prefs.playhead()];
         float win = shown * 4 * beat, msPerPx = win / w, t0 = glidePos(pos) - win * at;
         if (cols == 0) {
-            if (a != Analysis.EMPTY || deck.analysis() != Analysis.EMPTY) ui.text(c, "No waveform for this track", left + w / 2, mid, 17, Ui.FAINT, false, 0, 0);
+            if (a != Analysis.EMPTY || deck.analysis() != Analysis.EMPTY) ui.text(c, "No waveform for this track", left + w / 2, mid, 22, Ui.FAINT, false, 0, 0);
         } else {
             ui.rect(c, left, mid, left + w, mid + 1, 0x0DFFFFFF);
             boolean colour = deck.prefs.waveform() == Prefs.WAVE_COLOUR && a.colour != null;
@@ -241,13 +241,20 @@ final class DetailWave {
                 ui.rect(c, lx, waveTop, lx + ui.px(2), top + h, LOOP);
                 ui.rect(c, rx - ui.px(2), waveTop, rx, top + h, LOOP);
             }
-            ui.text(c, "LOOP", left + w - ui.px(6), top + ui.px(12), 12, LOOP, true, 0, 1);
+            plate(c, ui, "LOOP", left + w - ui.px(4), top + ui.px(23), LOOP, 1);
         }
-        ui.text(c, Prefs.ZOOM_LABELS[zoom], left + w - ui.px(6), top + h - ui.px(5), 12, 0x8CFFFFFF, true, 0, 1);
-        if (label == null) { label = barCounter(a, pos); labelColor = 0x8CFFFFFF; }
-        if (label != null) ui.text(c, label, left + ui.px(6), top + h - ui.px(5), 12, labelColor, true, 0, -1);
+        plate(c, ui, Prefs.ZOOM_LABELS[zoom], left + w - ui.px(4), top + h - ui.px(4), Ui.DIM, 1);
+        if (label == null) { label = barCounter(a, pos); labelColor = Ui.DIM; }
+        if (label != null) plate(c, ui, label, left + ui.px(4), top + h - ui.px(4), labelColor, -1);
         float px = left + w * at;
         ui.rect(c, px - ui.px(1), top, px + ui.px(1), top + h, Ui.FG);
+    }
+
+    /** A small label on a dark plate, so it stays readable on any waveform colour. align: -1 x is its left edge, 1 its right. */
+    private static void plate(Canvas c, Ui ui, String s, float x, float bottom, int color, int align) {
+        float tw = ui.measure(s, 17, true) + ui.px(10), h = ui.px(21), l = align < 0 ? x : x - tw;
+        ui.round(c, l, bottom - h, l + tw, bottom, ui.px(2), 0xC7000000);
+        ui.text(c, s, l + ui.px(5), ui.baseline(bottom - h, h, 17), 17, color, true, 0, -1);
     }
 
     private void cueMark(Canvas c, Ui ui, Cue cue, float x, float lineTop, float lineBottom, float flagY) {

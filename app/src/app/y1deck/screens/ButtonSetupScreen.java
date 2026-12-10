@@ -78,23 +78,23 @@ public final class ButtonSetupScreen extends Screen {
     }
 
     @Override public void draw(Canvas c, Ui ui, float top, float w, float h) {
-        float x = ui.px(16), y = top + ui.px(20);
-        ui.text(c, "Step " + Math.min(step + 1, steps.length) + " of " + steps.length, x, y + ui.px(14), 15, Ui.FAINT, true, 0, -1);
+        float x = ui.px(16), y = top + ui.px(8);
+        ui.text(c, "Step " + Math.min(step + 1, steps.length) + " of " + steps.length, x, y + ui.px(16), 19, Ui.FAINT, true, 0, -1);
         y += ui.px(24);
         String prompt = step < steps.length ? steps[step].prompt : "Saving";
-        ui.text(c, prompt, x, y + ui.px(28), 27, Ui.FG, true, w - 2 * x, -1);
-        y += ui.px(44);
-        ui.text(c, "Left alone for 12 seconds, a step is skipped.", x, y + ui.px(16), 16, Ui.DIM, false, w - 2 * x, -1);
-        y += ui.px(34);
-        float rowH = ui.px(28);
+        ui.text(c, prompt, x, y + ui.px(28), ui.fit(prompt, 30, 23, true, w - 2 * x), Ui.FG, true, w - 2 * x, -1);
+        y += ui.px(40);
+        ui.text(c, "Left alone for 12 seconds, a step is skipped.", x, y + ui.px(16), 20, Ui.DIM, false, w - 2 * x, -1);
+        y += ui.px(28);
+        float rowH = (top + h - y) / steps.length;
         for (int i = 0; i < steps.length; i++) {
             float ry = y + i * rowH;
             boolean done = codes.containsKey(steps[i]), now = i == step;
             if (now) ui.rect(c, 0, ry, w, ry + rowH, Ui.SEL);
-            float base = ui.baseline(ry, rowH, 17);
-            ui.text(c, label(steps[i]), x, base, 17, now ? Ui.FG : Ui.DIM, now, w / 2, -1);
+            float base = ui.baseline(ry, rowH, 21);
+            ui.text(c, label(steps[i]), x, base, 21, now ? Ui.FG : Ui.DIM, now, w / 2, -1);
             String state = done ? name(codes.get(steps[i])) : i < step ? "Skipped" : "";
-            ui.text(c, state, w - x, base, 17, done ? Ui.OK : Ui.FAINT, false, w / 2 - x, 1);
+            ui.text(c, state, w - x, base, 21, done ? Ui.OK : Ui.FAINT, false, w / 2 - x, 1);
         }
     }
 }

@@ -17,7 +17,7 @@ import android.text.TextUtils;
 public final class Ui {
     // rekordbox greys
     public static final int SCREEN = 0xFF161616, BAR = 0xFF262626, HEAD = 0xFF1D1D1D, RULE = 0xFF2B2B2B, WAVE_BG = 0xFF0E0E0E;
-    public static final int FG = 0xFFF2F2F2, DIM = 0xFFBCC1C8, FAINT = 0xFF9097A0, OFF = 0xFF474747;
+    public static final int FG = 0xFFF2F2F2, DIM = 0xFFCDD2D8, FAINT = 0xFFA9B0B9, OFF = 0xFF474747;
     public static final int ACCENT = 0xFF3D9BFF, SEL = 0xFF25405F, SEL_STRONG = 0xFF2F5685, OK = 0xFF52D37E, DANGER = 0xFFFF6B5E, INK = 0xFF0A0A0A;
 
     /** rekordbox track colours, index 1..8 as stored in export.pdb. */
@@ -27,7 +27,7 @@ public final class Ui {
     public static final int[] CUE_COLORS = { 0xFF28E214, 0xFF2EC4C9, 0xFF3D7FF2, 0xFF9D63F2, 0xFFF35FB0, 0xFFF59331, 0xFFEBCB2F, 0xFFEF4444 };
     public static final String[] CUE_COLOR_NAMES = { "Green", "Aqua", "Blue", "Purple", "Pink", "Orange", "Yellow", "Red" };
 
-    public static final float WIDTH = 480, STATUS = 30;
+    public static final float WIDTH = 480, STATUS = 36;
 
     public final float u;
     private final Typeface regular = Typeface.create("sans-serif-condensed", Typeface.NORMAL);
@@ -79,6 +79,13 @@ public final class Ui {
 
     public float measure(CharSequence s, float sizeRef, boolean isBold) {
         return cache.width(s.toString(), paint(sizeRef, isBold, FG), isBold);
+    }
+
+    /** The largest size from {@code sizeRef} down to {@code minRef} at which the text fits; at minRef it may still not. */
+    public float fit(CharSequence s, float sizeRef, float minRef, boolean isBold, float maxWidth) {
+        float size = sizeRef;
+        while (size > minRef && measure(s, size, isBold) > maxWidth) size = Math.max(minRef, size - 1);
+        return size;
     }
 
     /** One line of text, ellipsized to maxWidth (0 = no limit). align: -1 left, 0 centre, 1 right of x. Returns drawn width. */
@@ -208,21 +215,24 @@ public final class Ui {
         }
     }
 
-    public void battery(Canvas c, float x, float y, int percent, int color) {
-        float w = px(18), h = px(10);
+    /** Reference width of a battery with a body {@code hRef} tall, with its tip. */
+    public static float batteryWidth(float hRef) { return hRef * 1.7f + 3; }
+
+    public void battery(Canvas c, float x, float y, float hRef, int percent, int color) {
+        float w = px(hRef * 1.7f), h = px(hRef);
         stroke.setColor(color);
-        stroke.setStrokeWidth(px(1));
+        stroke.setStrokeWidth(px(1.5f));
         rect.set(x, y, x + w, y + h);
         c.drawRoundRect(rect, px(2), px(2), stroke);
-        rect(c, x + px(2), y + px(2), x + px(2) + (w - px(4)) * Math.max(0, Math.min(100, percent)) / 100f, y + h - px(2), color);
-        rect(c, x + w + px(1), y + px(3), x + w + px(3), y + h - px(3), color);
+        rect(c, x + px(3), y + px(3), x + px(3) + (w - px(6)) * Math.max(0, Math.min(100, percent)) / 100f, y + h - px(3), color);
+        rect(c, x + w + px(1), y + h * 0.3f, x + w + px(3), y + h * 0.7f, color);
     }
 
     /** Lettered square used for cue chips. */
     public void chip(Canvas c, String letter, float x, float y, float sizeRef, int color) {
         float s = px(sizeRef);
         round(c, x, y, x + s, y + s, px(2), color);
-        text(c, letter, x + s / 2, baseline(y, s, sizeRef * 0.62f), sizeRef * 0.62f, INK, true, 0, 0);
+        text(c, letter, x + s / 2, baseline(y, s, sizeRef * 0.8f), sizeRef * 0.8f, INK, true, 0, 0);
     }
 
     /** "★★★☆☆" drawn as filled and empty stars. */

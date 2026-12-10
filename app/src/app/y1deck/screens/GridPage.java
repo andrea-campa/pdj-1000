@@ -81,10 +81,10 @@ public final class GridPage extends WavePage {
     @Override protected String caption(String id) {
         if (!hasGrid()) return "This track has no beat grid in the analysis";
         switch (id) {
-            case SET: return armed() ? "Centre again makes this beat bar 1, the red line" : "Put the nearest beat line on the playhead · press again to make it bar 1";
-            case CLICK: return clicks ? "Clicks on every grid beat while playing, bar 1 louder · Centre turns them off"
-                    : "Click on every grid beat while playing, to hear if the grid is early or late";
-            case MOVE: return engaged ? "Turn to move the grid, faster for 10 ms · Centre when done" : "Centre, then turn the wheel to move the grid (zooms to 1 beat)";
+            case SET: return armed() ? "Centre again makes this beat bar 1, the red line" : "Puts the nearest beat line on the playhead · twice: bar 1";
+            case CLICK: return clicks ? "Clicks on every beat, bar 1 louder · Centre turns them off"
+                    : "Click on every beat, to hear if the grid is early or late";
+            case MOVE: return engaged ? "Turn to move the grid, faster for 10 ms · Centre when done" : "Centre, then turn to move the grid (zooms to 1 beat)";
             case EARLIER: return "Move the grid half a beat earlier";
             case LATER: return "Move the grid half a beat later";
             default: return offset() == 0 ? "The grid is where rekordbox put it" : "Back to rekordbox's grid";

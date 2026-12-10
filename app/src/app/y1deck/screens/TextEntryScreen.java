@@ -206,10 +206,10 @@ public final class TextEntryScreen extends Screen {
     }
 
     @Override public void draw(Canvas c, Ui ui, float top, float w, float h) {
-        float hint = ui.px(34), strip = ui.px(76), boxH = h - hint - strip;
+        float hint = ui.px(40), strip = ui.px(84), boxH = h - hint - strip;
         ui.rect(c, 0, top, w, top + boxH, Ui.HEAD);
         boolean empty = text.length() == 0;
-        StaticLayout layout = ui.wrap(empty ? "Turn the wheel to pick a letter" : text + "|", 23, empty ? Ui.FAINT : Ui.FG, false, w - ui.px(32));
+        StaticLayout layout = ui.wrap(empty ? "Turn the wheel to pick a letter" : text + "|", 28, empty ? Ui.FAINT : Ui.FG, false, w - ui.px(32));
         c.save();
         c.clipRect(0, top, w, top + boxH);
         ui.draw(c, layout, ui.px(16), top + ui.px(14) - Math.max(0, layout.getHeight() - (boxH - ui.px(28))));
@@ -225,14 +225,15 @@ public final class TextEntryScreen extends Screen {
             boolean word = ch.length() > 1, on = d == 0;
             float x = cx + d * cell + (d == 0 ? 0 : Math.signum(d) * ui.px(6));
             if (on) ui.round(c, x - ui.px(word ? 36 : 29), cy - ui.px(32), x + ui.px(word ? 36 : 29), cy + ui.px(32), ui.px(2), Ui.SEL_STRONG);
-            float size = word ? (on ? 20 : 15) : (on ? 32 : 25);
+            float size = word ? (on ? 23 : 18) : (on ? 40 : 31);
             ui.text(c, ch, x, ui.baseline(cy - ui.px(32), ui.px(64), size), size, on ? Ui.FG : Ui.DIM, true, word ? cell * (on ? 1.4f : 0.95f) : 0, 0);
         }
         float hy = sy + strip;
         ui.rect(c, 0, hy, w, hy + 1, Ui.RULE);
-        float base = ui.baseline(hy, hint, 14);
+        float base = ui.baseline(hy, hint, 18);
         String count = matches >= 0 ? (matches == 0 ? "No tracks" : matches + (matches == 1 ? " track" : " tracks")) : text.length() + "/" + max;
-        float cw = ui.text(c, count, w - ui.px(14), base, 14, matches >= 0 ? Ui.DIM : Ui.FAINT, false, 0, 1);
-        ui.text(c, search ? "Centre types · ◀ delete · ▶ space · Play searches" : "Centre types · ◀ delete · ▶ space · Play saves", ui.px(14), base, 14, Ui.FAINT, false, w - cw - ui.px(40), -1);
+        float cw = ui.text(c, count, w - ui.px(14), base, 18, matches >= 0 ? Ui.DIM : Ui.FAINT, false, 0, 1);
+        String keys = search ? "Centre types · ◀ delete · ▶ space · Play searches" : "Centre types · ◀ delete · ▶ space · Play saves";
+        ui.text(c, keys, ui.px(14), base, ui.fit(keys, 18, 16, false, w - cw - ui.px(40)), Ui.FAINT, false, w - cw - ui.px(40), -1);
     }
 }

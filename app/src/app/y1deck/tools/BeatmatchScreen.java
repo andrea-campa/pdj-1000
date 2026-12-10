@@ -110,12 +110,12 @@ public final class BeatmatchScreen extends Screen {
                     ToolDraw.dim(resultMs == 0 ? "Right on the beat" : Math.abs(resultMs) + " ms " + (resultMs > 0 ? "late" : "early")));
             hint = "Centre plays the next round";
         } else {
-            float label = ui.px(120), gap = ui.px(16), lw = ToolDraw.lampsWidth(ui), x = (w - label - gap - lw) / 2, cy = mt + mh / 2;
+            float label = ui.px(128), gap = ui.px(12), lw = ToolDraw.lampsWidth(ui), x = (w - label - gap - lw) / 2, cy = mt + mh / 2;
             String[] names = { "Deck 1 · left", "Deck 2 · right" };
             int[] lits = { lit(a, atA), lit(b, atB) };
             for (int i = 0; i < 2; i++) {
                 float y = cy + (i == 0 ? -1 : 1) * ui.px(24);
-                ui.text(c, names[i], x, y + ui.px(6), 16, Ui.DIM, true, label, -1);
+                ui.text(c, names[i], x, y + ui.px(7), 20, Ui.DIM, true, label, -1);
                 ToolDraw.lampsAt(c, ui, x + label + gap + lw / 2, y, lits[i]);
             }
             hint = "Wheel deck 2 tempo · ◀ ▶ nudge · Centre locks in";

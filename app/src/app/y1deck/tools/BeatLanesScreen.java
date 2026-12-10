@@ -181,39 +181,39 @@ public final class BeatLanesScreen extends Screen {
         if (phase == PLAY) tick();
         ui.rect(c, 0, top, w, top + h, Ui.WAVE_BG);
         if (phase != PLAY) { drawCard(c, ui, top, w, h); return; }
-        float hud = ui.px(36), hitY = top + ui.px(278), laneW = ui.px(130), x0 = (w - laneW * 3) / 2;
+        float hud = ui.px(42), hitY = top + ui.px(272), laneW = ui.px(130), x0 = (w - laneW * 3) / 2;
         int now = now();
         for (int i = 0; i < 3; i++) ui.rect(c, x0 + i * laneW, top + hud, x0 + (i + 1) * laneW, top + h, i % 2 == 1 ? 0xFF141414 : 0xFF111111);
         ui.rect(c, x0, hitY - ui.px(1), x0 + laneW * 3, hitY + ui.px(1), Ui.FG);
-        float span = hitY - (top + hud), nh = ui.px(9);
+        float span = hitY - (top + hud), nh = ui.px(10);
         for (int ni = 0; ni < notes.size(); ni++) { Note n = notes.get(ni);
             if (n.done && !n.miss) continue;
             float y = hitY - (n.ms - now) / LOOK_MS * span;
             if (y < top + hud - ui.px(20) || y > top + h + ui.px(20)) continue;
             if (n.lane == 3) {
                 ui.rect(c, x0, y - nh, x0 + laneW * 3, y + nh, n.miss ? 0x403D9BFF : Ui.ACCENT);
-                ui.text(c, "TURN", w / 2, y + ui.px(5), 14, n.miss ? 0x40061020 : 0xFF06101C, true, 0, 0);
+                ui.text(c, "TURN", w / 2, y + ui.px(6.5f), 18, n.miss ? 0x40061020 : 0xFF06101C, true, 0, 0);
             } else {
                 int col = LANE_COLORS[n.lane];
                 ui.rect(c, x0 + n.lane * laneW + ui.px(10), y - nh, x0 + (n.lane + 1) * laneW - ui.px(10), y + nh, n.miss ? (col & 0x00FFFFFF) | 0x40000000 : col);
             }
         }
         String[] marks = { "◀", "●", "▶" };
-        for (int i = 0; i < 3; i++) ui.text(c, marks[i], x0 + i * laneW + laneW / 2, hitY + ui.px(33), 20, LANE_COLORS[i], true, 0, 0);
+        for (int i = 0; i < 3; i++) ui.text(c, marks[i], x0 + i * laneW + laneW / 2, hitY + ui.px(33), 24, LANE_COLORS[i], true, 0, 0);
         ui.rect(c, 0, top, w, top + hud, Ui.HEAD);
         ui.rect(c, 0, top + hud - 1, w, top + hud, Ui.RULE);
-        float base = ui.baseline(top, hud, 20);
+        float base = ui.baseline(top, hud, 21);
         // text remade only when its number changes, so a frame makes no garbage
         if (score != scoreShown) { scoreShown = score; scoreText = String.valueOf(score); }
         if (combo != comboShown) { comboShown = combo; comboText = combo >= 10 ? combo + " combo ×" + mult(combo) : combo > 0 ? combo + " combo" : ""; }
         if (left != leftShown) { leftShown = left; leftText = left + " to go"; }
-        ui.text(c, scoreText, ui.px(14), ui.baseline(top, hud, 22), 22, Ui.FG, true, 0, -1);
-        ui.text(c, comboText, w / 2, ui.baseline(top, hud, 18), 18, Ui.DIM, true, 0, 0);
-        ui.text(c, leftText, w - ui.px(14), base, 16, Ui.FAINT, false, 0, 1);
+        ui.text(c, scoreText, ui.px(14), ui.baseline(top, hud, 27), 27, Ui.FG, true, 0, -1);
+        ui.text(c, comboText, w / 2, ui.baseline(top, hud, 22), 22, Ui.DIM, true, 0, 0);
+        ui.text(c, leftText, w - ui.px(14), base, 21, Ui.FAINT, false, 0, 1);
         if (flash != null && SystemClock.uptimeMillis() - flashAt < 450) {
             float fx = flashLane == 3 ? w / 2 : x0 + flashLane * laneW + laneW / 2;
             int col = flash.equals("PERFECT") ? Ui.OK : flash.equals("GOOD") ? Ui.FG : Ui.DANGER;
-            ui.text(c, flash, fx, hitY - ui.px(20), 18, col, true, 0, 0);
+            ui.text(c, flash, fx, hitY - ui.px(20), 24, col, true, 0, 0);
         }
     }
 
@@ -228,10 +228,10 @@ public final class BeatLanesScreen extends Screen {
             Track t = deck.track();
             int o = deck.prefs.lanesOffset();
             ToolDraw.column(c, ui, top, w, body,
-                    new ToolDraw.Item(t == null ? "Nothing loaded" : t.title, 26, 34, Ui.FG, true, -2),
-                    new ToolDraw.Item(BARS + " bars · ◀ low · Centre mid · ▶ high · wheel on the blue bars", 17, 30, Ui.DIM, false, -2),
-                    new ToolDraw.Item("Timing " + (o > 0 ? "+" : "") + o + " ms", 22, 34, Ui.FG, true, -2),
-                    new ToolDraw.Item("Turn the wheel if your hits land early or late", 16, 22, Ui.FAINT, false, -2));
+                    new ToolDraw.Item(t == null ? "Nothing loaded" : t.title, 30, 38, Ui.FG, true, -2),
+                    new ToolDraw.Item(BARS + " bars · ◀ low · Centre mid · ▶ high · wheel on the blue bars", 22, 30, Ui.DIM, false, -2),
+                    new ToolDraw.Item("Timing " + (o > 0 ? "+" : "") + o + " ms", 27, 36, Ui.FG, true, -2),
+                    new ToolDraw.Item("Turn the wheel if your hits land early or late", 21, 28, Ui.FAINT, false, -2));
             ToolDraw.hint(c, ui, top, w, h, "Centre starts the loaded track");
         }
     }

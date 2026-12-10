@@ -45,9 +45,9 @@ public final class MessageScreen extends Screen {
                 heading = "This export could not be read";
                 body = (detail == null ? "" : detail + "\n") + "Export again from rekordbox, then press Centre to try again.";
         }
-        float x = ui.px(30), width = w - ui.px(60);
-        StaticLayout hl = ui.wrap(heading, 27, Ui.FG, true, width);
-        StaticLayout bl = ui.wrap(body, 19, kind == NO_EXPORT ? Ui.FG : Ui.DIM, false, width);
+        float x = ui.px(24), width = w - ui.px(48);
+        StaticLayout hl = ui.wrap(heading, 31, Ui.FG, true, width);
+        StaticLayout bl = ui.wrap(body, 23, kind == NO_EXPORT ? Ui.FG : Ui.DIM, false, width);
         float total = ui.px(42) + hl.getHeight() + ui.px(12) + bl.getHeight() + (kind == LOADING ? ui.px(30) : 0);
         float y = top + (h - total) / 2;
         ui.icon(c, "usb", x, y, 30, Ui.ACCENT);

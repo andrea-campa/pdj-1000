@@ -34,7 +34,7 @@ import app.y1deck.ui.Ui;
  * what is going on.
  */
 abstract class WavePage extends Screen {
-    private static final float BTN_H = 46, GAP = 4, ROW_GAP = 6, GROUP_GAP = 12, CAPTION = 26, RADIUS = 3, STRIP = 24, ICON = 22;
+    private static final float BTN_H = 46, GAP = 4, ROW_GAP = 6, GROUP_GAP = 12, CAPTION = 32, RADIUS = 3, STRIP = 24, ICON = 26;
     /** How long the caption explains a button. */
     private static final long HINT_MS = 2500;
     static final String JOG = "jog", ZOOM = "zoom";
@@ -259,7 +259,7 @@ abstract class WavePage extends Screen {
     @Override public void draw(Canvas c, Ui ui, float top, float w, float h) {
         Track t = deck.track();
         if (t == null) {
-            ui.text(c, "Nothing loaded. Pick a track from a playlist.", w / 2, top + h / 2, 19, Ui.DIM, false, w - ui.px(40), 0);
+            ui.text(c, "Nothing loaded. Pick a track from a playlist.", w / 2, top + h / 2, 23, Ui.DIM, false, w - ui.px(40), 0);
             return;
         }
         frame();
@@ -279,15 +279,20 @@ abstract class WavePage extends Screen {
         ui.rect(c, 0, barT, w, top + h, Ui.HEAD);
         ui.rect(c, 0, barT, w, barT + 1, Ui.RULE);
         for (int r = 0; r < rows; r++) drawRow(c, ui, r, barT + ui.px(ROW_GAP + r * (BTN_H + ROW_GAP)), w);
-        float base = top + h - ui.px(9);
+        float base = top + h - ui.px(10);
         int key = pos / 100;
         if (key != timeKey) { timeKey = key; timeText = Ui.time(pos, true); }
         long now = SystemClock.uptimeMillis();
         boolean hint = hinting();
         if (capText == null || now - capAt > 100) { capText = hint ? toolCaption(selected()) : status(); capAt = now; } // ten times a second, not every frame
-        float tw = ui.measure(timeText, 15, true);
-        ui.text(c, timeText, w - ui.px(12), base, 15, Ui.FG, true, 0, 1);
-        ui.text(c, capText, ui.px(12), base, 15, engaged && hint ? Ui.ACCENT : Ui.DIM, false, w - tw - ui.px(36), -1);
+        caption(c, ui, capText, hint, engaged && hint, timeText, base, w);
+    }
+
+    /** The line under the buttons. A hint is long, so it gets the whole width, without the text on the right. Shared with the Equalizer screen. */
+    static void caption(Canvas c, Ui ui, String text, boolean hint, boolean accent, String right, float base, float w) {
+        float max = w - ui.px(24);
+        if (!hint && !right.isEmpty()) max -= ui.text(c, right, w - ui.px(12), base, 20, Ui.FG, true, 0, 1) + ui.px(12);
+        ui.text(c, text, ui.px(12), base, ui.fit(text, 20, 17, false, max), accent ? Ui.ACCENT : Ui.DIM, false, max, -1);
     }
 
     /** The whole track: played part grey, the part the waveform shows lighter, cues, loop, playhead. */
@@ -365,6 +370,9 @@ abstract class WavePage extends Screen {
         }
         int color = f != 0 ? Ui.INK : isFree ? 0xFF8E8E8E : off ? Ui.OFF : Ui.FG;
         if (ic != null) ui.icon(c, ic, x + (bw - ui.px(ICON)) / 2, y + (bh - ui.px(ICON)) / 2, ICON, color);
-        else ui.text(c, label, x + bw / 2, ui.baseline(y, bh, 16), 16, color, !isFree, bw - ui.px(6), 0);
+        else {
+            float size = ui.fit(label, 22, 15, !isFree, bw - ui.px(8));
+            ui.text(c, label, x + bw / 2, ui.baseline(y, bh, size), size, color, !isFree, bw - ui.px(6), 0);
+        }
     }
 }
