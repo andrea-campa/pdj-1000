@@ -3,6 +3,9 @@ package app.y1deck;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -25,8 +28,83 @@ public final class Prefs {
 
     Prefs(Context context) {
         sp = context.getSharedPreferences("deck", Context.MODE_PRIVATE);
+        loadKeys();
+    }
+
+    private void loadKeys() {
         for (Button b : Button.values()) keys.put(b, parse(sp.getString("key." + b.name(), null), b.defaults));
     }
+
+    // ------------------------------------------------------------------ reset, backup and restore
+
+    /** Kept in the same file but not settings: the play log, plays not yet in the edits, and the export's keys. */
+    private static boolean setting(String key) { return !key.equals("history") && !key.equals("pendingPlays") && !key.equals("exportKeys"); }
+
+    /** Back to the defaults. The button setup stays: without it the buttons might not work at all. */
+    public void reset() {
+        SharedPreferences.Editor ed = sp.edit();
+        for (String k : sp.getAll().keySet()) if (setting(k) && !k.startsWith("key.")) ed.remove(k);
+        ed.apply();
+    }
+
+    public synchronized void clearHistory() { sp.edit().remove("history").apply(); }
+
+    private static final String BACKUP_KIND = "Y1 Deck settings";
+
+    /** The settings as text, each with its type ({@link #restore} reads it). */
+    public String backup() throws JSONException {
+        JSONObject all = new JSONObject();
+        for (Map.Entry<String, ?> e : sp.getAll().entrySet()) {
+            Object v = e.getValue();
+            String type = v instanceof Integer ? "int" : v instanceof Boolean ? "bool" : v instanceof String ? "text" : null;
+            if (type != null && setting(e.getKey())) all.put(e.getKey(), new JSONObject().put(type, v));
+        }
+        return new JSONObject().put("kind", BACKUP_KIND).put("settings", all).toString(1);
+    }
+
+    /** Replaces the settings with a backup's; nothing changes when the text is not a whole backup. */
+    public void restore(String text) throws JSONException {
+        JSONObject o = new JSONObject(text);
+        if (!BACKUP_KIND.equals(o.optString("kind"))) throw new JSONException("Not a Y1 Deck backup");
+        JSONObject all = o.getJSONObject("settings");
+        SharedPreferences.Editor ed = sp.edit();
+        for (String k : sp.getAll().keySet()) if (setting(k)) ed.remove(k);
+        for (java.util.Iterator<?> i = all.keys(); i.hasNext(); ) {
+            String k = (String) i.next();
+            JSONObject v = all.getJSONObject(k);
+            if (!setting(k)) continue;
+            if (v.has("int")) ed.putInt(k, v.getInt("int"));
+            else if (v.has("bool")) ed.putBoolean(k, v.getBoolean("bool"));
+            else ed.putString(k, v.getString("text"));
+        }
+        ed.commit();
+        loadKeys();
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    /** Plays the list in a random order. */
+    public boolean shuffle() { return sp.getBoolean("shuffle", false); }
+    public void shuffle(boolean v) { sp.edit().putBoolean("shuffle", v).apply(); }
+
+    /** At the end of a track: play the next one, or load it and wait for Play. */
+    public static final String[] NEXT_LABELS = { "Wait for Play", "Play it" };
+    public boolean autoNext() { return sp.getBoolean("autoNext", true); }
+    public void autoNext(boolean v) { sp.edit().putBoolean("autoNext", v).apply(); }
+
+    /** What a press of Previous or Next does; holding it does the other. */
+    public static final String[] SKIP_LABELS = { "Cues", "Tracks" };
+    public boolean skipTracks() { return sp.getBoolean("skipTracks", false); }
+    public void skipTracks(boolean v) { sp.edit().putBoolean("skipTracks", v).apply(); }
+
+    public boolean playOnConnect() { return sp.getBoolean("playOnConnect", false); }
+    public void playOnConnect(boolean v) { sp.edit().putBoolean("playOnConnect", v).apply(); }
+
+    public boolean stayOn() { return sp.getBoolean("stayOn", false); }
+    public void stayOn(boolean v) { sp.edit().putBoolean("stayOn", v).apply(); }
+
+    public boolean batteryPercent() { return sp.getBoolean("batteryPercent", true); }
+    public void batteryPercent(boolean v) { sp.edit().putBoolean("batteryPercent", v).apply(); }
 
     public int keyNotation() { return sp.getInt("keyNotation", KEY_CAMELOT); }
     public void keyNotation(int v) { sp.edit().putInt("keyNotation", v).apply(); }

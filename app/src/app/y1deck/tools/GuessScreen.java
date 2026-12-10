@@ -102,7 +102,7 @@ public final class GuessScreen extends ListScreen {
         File f = lib == null ? null : lib.resolve(target.filePath);
         if (f == null || !f.isFile()) { deck.toast("Can't find this track's file"); return; }
         try {
-            final MediaPlayer mp = new MediaPlayer();
+            final MediaPlayer mp = PlayerService.mediaPlayer(f);
             clip = mp;
             mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
             mp.setDataSource(f.getPath());

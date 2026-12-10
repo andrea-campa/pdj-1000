@@ -49,29 +49,55 @@ public final class Deck {
         void volume(int v);
         /** Settings changed the brightness. */
         void brightnessChanged();
+        /** Settings, Stay on when charging. */
+        void stayOnChanged();
+        /** The clock, its time zone or its format was set. */
+        void clockChanged();
         /** For reading the player's state (About). */
         android.content.Context context();
     }
 
     /** Until when the volume bar shows (DeckView draws it). */
     long volumeUntil;
-    private static final long VOLUME_SHOW_MS = 1200;
-    // Play/Pause acts when it is let go, so turning the wheel while it is held changes the volume and never pauses
-    private boolean playHeld, playChord;
+    private static final long VOLUME_SHOW_MS = 1200, VOLUME_OPEN_MS = 3000, PLAY_HOLD_MS = 450;
+    // Play/Pause acts when it is let go. The touch ring follows one finger, so it sends no wheel steps while Play/Pause
+    // is held (measured with getevent): holding it opens the volume bar instead, and the wheel then sets the volume until
+    // the bar goes. Turning while it is held also works, for wheels that can do both.
+    private boolean playHeld, playChord, volumeOpen;
+    private final Runnable playHold = () -> {
+        playChord = true; // letting go must not also pause
+        volumeOpen = true;
+        volumeUntil = SystemClock.uptimeMillis() + VOLUME_OPEN_MS;
+        redraw();
+    };
+
+    /** Whether the wheel sets the volume now. */
+    private boolean volumeOpen() { return volumeOpen && SystemClock.uptimeMillis() < volumeUntil; }
+
+    private void closeVolume() {
+        volumeOpen = false;
+        volumeUntil = 0;
+        redraw();
+    }
 
     /** One step of the volume; false at an end. Shows the volume bar. */
     public boolean volumeStep(int dir) {
         int v = host.volume(), to = Math.max(0, Math.min(host.maxVolume(), v + dir));
-        volumeUntil = SystemClock.uptimeMillis() + VOLUME_SHOW_MS;
+        volumeUntil = SystemClock.uptimeMillis() + (volumeOpen ? VOLUME_OPEN_MS : VOLUME_SHOW_MS);
         redraw();
         if (to == v) return false;
         host.volume(to);
         return true;
     }
 
-    void playDown() { playHeld = true; playChord = false; }
+    void playDown() {
+        playHeld = true;
+        playChord = false;
+        main.postDelayed(playHold, PLAY_HOLD_MS);
+    }
 
     void playUp(boolean cancel) {
+        main.removeCallbacks(playHold);
         if (!playHeld) return;
         boolean chord = playChord;
         playHeld = false;
@@ -144,6 +170,7 @@ public final class Deck {
         player = p;
         p.setStartPoint(this::findStart);
         p.setRepeat(prefs.repeat());
+        p.setShuffle(prefs.shuffle());
         if (library != null) {
             p.setLibrary(library); // may bring back the last queue and track (PlayerService.restore)
             if (p.track() != null && stack.size() == 1 && top() instanceof HomeScreen) push(new NowPlayingScreen(this));
@@ -158,6 +185,33 @@ public final class Deck {
         art.clear();
         analysed = null;
         if (player != null) player.setLibrary(lib);
+    }
+
+    /** Settings, Shuffle: now and for the lists played next. */
+    public void shuffle(boolean on) {
+        prefs.shuffle(on);
+        if (player != null) player.setShuffle(on);
+    }
+
+    /** Plays the whole collection in a random order, with Shuffle on. */
+    public void shuffleAll() {
+        if (player == null || library == null || library.tracks.isEmpty()) return;
+        shuffle(true);
+        List<Track> all = new ArrayList<>(library.tracks);
+        playFrom(all, all.get((int) (Math.random() * all.size())), null);
+    }
+
+    /** All settings may have changed (reset or restored): use them now. */
+    public void settingsReplaced() {
+        if (player != null) {
+            player.setRepeat(prefs.repeat());
+            player.setShuffle(prefs.shuffle());
+            player.applyEq();
+        }
+        host.brightnessChanged();
+        host.stayOnChanged();
+        host.autoSendChanged();
+        redraw();
     }
 
     /** Adds plays the player service counted (Prefs.pendingPlays) to the edits. */
@@ -477,7 +531,7 @@ public final class Deck {
         // Scrubbing and zooming on the player make no click, as on an iPod
         boolean moved;
         boolean quiet;
-        if (playHeld) { playChord = true; moved = volumeStep(dir); quiet = false; }
+        if (playHeld || volumeOpen()) { playChord = playHeld; main.removeCallbacks(playHold); moved = volumeStep(dir); quiet = false; }
         else if (centreHeld && s.zoomable()) { chord(); moved = s.zoom(dir); quiet = true; }
         else { moved = s.wheel(dir); quiet = s.quietWheel(); }
         if (moved && !quiet) host.tick();
@@ -486,6 +540,7 @@ public final class Deck {
 
     /** Centre acts on release: held alone it turns the screen off, held with Prev/Next or the wheel it zooms. */
     void centreDown() {
+        if (volumeOpen()) { closeVolume(); return; }
         Screen s = top();
         if (s != null && s.instantButtons()) { s.centre(); return; } // acts on press; no hold
         centreHeld = true;
@@ -517,6 +572,10 @@ public final class Deck {
     void press(Button b, boolean longPress) {
         Screen s = top();
         if (s == null) return;
+        if (volumeOpen()) {
+            closeVolume();
+            if (b == Button.MENU) return; // only closes the bar
+        }
         if (centreHeld && s.zoomable() && (b == Button.PREV || b == Button.NEXT)) {
             chord();
             s.zoom(b == Button.NEXT ? 1 : -1);
@@ -528,7 +587,9 @@ public final class Deck {
             case PLAY: playPause(); break;
             case PREV: case NEXT:
                 int dir = b == Button.NEXT ? 1 : -1;
-                if (longPress) trackSkip(dir); else cueJump(dir);
+                if (longPress == prefs.skipTracks()) cueJump(dir);
+                else if (!longPress && dir < 0 && positionMs() > 3000 && player != null) player.seek(0); // as on other players: first back to the start
+                else trackSkip(dir);
                 break;
             default: break;
         }

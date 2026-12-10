@@ -10,7 +10,7 @@ import app.y1deck.ui.Row;
 
 /**
  * Centre on Now Playing opens this menu for the loaded track: Cues & Loops, Beat Grid and Track
- * Info. Menu on one of those pages comes back here.
+ * Info, and Playback. Menu on one of those pages comes back here.
  */
 public final class DeckScreen extends ListScreen {
     public DeckScreen(Deck deck) { super(deck); }
@@ -30,6 +30,7 @@ public final class DeckScreen extends ListScreen {
                 ? new Row.Nav(null, "Beat Grid", "Move the grid on the waveform", gridLabel(deck.analysis().gridOffset), () -> deck.push(new GridPage(deck)))
                 : new Row.Field("Beat Grid", "None in the analysis"));
         rows.add(new Row.Nav(null, "Track Info", "Rating, colour, comment and cues", null, () -> deck.push(new TrackInfoScreen(deck, t))));
+        rows.add(new Row.Nav(null, "Playback", PlaybackScreen.summary(deck), null, () -> deck.push(new PlaybackScreen(deck))));
         return rows;
     }
 

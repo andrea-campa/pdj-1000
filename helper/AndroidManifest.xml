@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.y1wheel"
+    android:versionCode="1"
+    android:versionName="0.1">
+
+    <uses-sdk android:minSdkVersion="17" android:targetSdkVersion="17" />
+
+    <!-- The first five are given only to apps signed with the firmware's own key. -->
+    <!-- Read the wheel from /dev/input (gives the "input" group). -->
+    <uses-permission android:name="android.permission.DIAGNOSTIC" />
+    <!-- Send up and down key presses to Android's settings. -->
+    <uses-permission android:name="android.permission.INJECT_EVENTS" />
+    <!-- Y1 Deck's Date and time page. -->
+    <uses-permission android:name="android.permission.SET_TIME" />
+    <uses-permission android:name="android.permission.SET_TIME_ZONE" />
+    <!-- Turn automatic time off, or the network settings would undo the clock. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <!-- 12 or 24 hours. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- See whether Android's settings are in front. -->
+    <uses-permission android:name="android.permission.GET_TASKS" />
+
+    <application android:label="Y1 Wheel" android:allowBackup="false">
+        <service android:name=".WheelService" android:exported="false" />
+        <!-- Y1 Deck's way in; calls from any other app are refused. -->
+        <provider android:name=".HelperProvider" android:authorities="app.y1wheel" android:exported="true" />
+    </application>
+</manifest>

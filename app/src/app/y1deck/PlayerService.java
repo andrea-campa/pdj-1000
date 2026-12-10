@@ -3,6 +3,8 @@ package app.y1deck;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.bluetooth.BluetoothA2dp;
+import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -80,6 +82,9 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     // The queue and place, kept so a restart picks up where it was.
     // The queue can be thousands of paths, so it is written only when it changes; the place often.
     private static final long SAVE_PLACE_MS = 10_000;
+    /** Shuffle: {@link #queue} is the order played; this is the list's own order, put back when Shuffle goes off. */
+    private boolean shuffle;
+    private List<Track> ordered = new ArrayList<Track>();
     private SharedPreferences resumeQueue, resumePlace;
     private boolean restored;
     private final Runnable savePlaceLater = new Runnable() {
@@ -183,6 +188,48 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     public int loopIn() { return loopIn; }
     public int loopOut() { return loopOut; }
 
+    /** Sleep timer: an index into SLEEP_LABELS, 0 for off. It is not kept after a restart. */
+    public static final String[] SLEEP_LABELS = { "Off", "15 min", "30 min", "60 min", "90 min", "End of track" };
+    public static final int[] SLEEP_MIN = { 0, 15, 30, 60, 90, 0 };
+    private static final int SLEEP_TRACK_END = 5;
+    private int sleep;
+    private long sleepAt;
+    private final Runnable sleepNow = new Runnable() {
+        @Override public void run() {
+            sleep = 0;
+            if (playing()) toggle(); else changed();
+        }
+    };
+
+    public int sleep() { return sleep; }
+
+    public void setSleep(int i) {
+        main.removeCallbacks(sleepNow);
+        sleep = i;
+        sleepAt = SystemClock.elapsedRealtime() + SLEEP_MIN[i] * 60_000L;
+        if (SLEEP_MIN[i] > 0) main.postDelayed(sleepNow, SLEEP_MIN[i] * 60_000L);
+    }
+
+    /** Minutes left, rounded up; -1 without a timed sleep. */
+    public int sleepLeftMin() { return SLEEP_MIN[sleep] == 0 ? -1 : (int) Math.max(0, (sleepAt - SystemClock.elapsedRealtime() + 59_999) / 60_000); }
+
+    // Play on connect: wired headphones plugged in, or Bluetooth ones connected, start the loaded track.
+    // Bluetooth needs a moment before sound goes there, and the Y1 must not fall asleep meanwhile.
+    private final Runnable connectedPlay = () -> { if (prefs.playOnConnect() && track != null && !playing()) toggle(); };
+    private final BroadcastReceiver connected = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (isInitialStickyBroadcast() || !prefs.playOnConnect()) return; // plugged in already when the app started
+            boolean wired = Intent.ACTION_HEADSET_PLUG.equals(i.getAction());
+            boolean on = wired ? i.getIntExtra("state", 0) == 1
+                    : i.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_CONNECTED;
+            main.removeCallbacks(connectedPlay);
+            if (!on) return;
+            long wait = wired ? 500 : 1500;
+            ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Y1Deck:connect").acquire(wait + 2000);
+            main.postDelayed(connectedPlay, wait);
+        }
+    };
+
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { if (playing) toggle(); }
     };
@@ -193,6 +240,9 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         prefs = new Prefs(this);
         resumeQueue = getSharedPreferences("resume_queue", MODE_PRIVATE);
         resumePlace = getSharedPreferences("resume_place", MODE_PRIVATE);
+        IntentFilter f = new IntentFilter(Intent.ACTION_HEADSET_PLUG);
+        f.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
+        registerReceiver(connected, f);
         audio.registerMediaButtonEventReceiver(new ComponentName(this, MediaButtonReceiver.class));
     }
 
@@ -207,6 +257,9 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     }
 
     @Override public void onDestroy() {
+        unregisterReceiver(connected);
+        main.removeCallbacks(connectedPlay);
+        main.removeCallbacks(sleepNow);
         savePlace();
         main.removeCallbacks(savePlaceLater);
         release();
@@ -229,16 +282,27 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
             release();
             track = null;
             queue = new ArrayList<Track>();
+            ordered = queue;
             index = -1;
         } else if (track != null) {
-            List<Track> q = new ArrayList<Track>();
-            for (Track t : queue) { Track n = lib.trackAt(t.filePath); if (n != null) q.add(n); }
+            List<Track> q = now(lib, queue);
+            ordered = now(lib, ordered);
             track = lib.trackAt(track.filePath);
             queue = q;
             index = Math.max(0, q.indexOf(track));
         }
         changed();
     }
+
+    /** The same tracks in a newly read export, without those it no longer has. */
+    private static List<Track> now(Library lib, List<Track> list) {
+        List<Track> q = new ArrayList<Track>();
+        for (Track t : list) { Track n = lib.trackAt(t.filePath); if (n != null) q.add(n); }
+        return q;
+    }
+
+    /** The player for this file: Android's own, or ours for AIFF. */
+    public static MediaPlayer mediaPlayer(File f) { return AiffPlayer.plays(f.getPath()) ? new AiffPlayer() : new MediaPlayer(); }
 
     public Track track() { return track; }
     public boolean playing() { return playing || wantPlay && (!prepared || !startKnown); }
@@ -264,8 +328,10 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
 
     public void play(List<Track> list, int at, int startMs) {
         if (list.isEmpty() || at < 0 || at >= list.size()) return;
-        queue = new ArrayList<Track>(list);
+        ordered = new ArrayList<Track>(list);
+        queue = ordered;
         index = at;
+        if (shuffle) mixQueue();
         saveQueue();
         load(queue.get(at), startMs, true);
     }
@@ -273,23 +339,63 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     /** Settings, Repeat: what happens at the end of a track. */
     public void setRepeat(int r) { repeat = r; }
 
+    /** Settings, Shuffle. The track playing goes on; only what comes after it changes. */
+    public void setShuffle(boolean on) {
+        if (on == shuffle) return;
+        shuffle = on;
+        if (track == null || queue.isEmpty()) return;
+        if (on) {
+            mixQueue();
+        } else {
+            queue = ordered;
+            index = Math.max(0, queue.indexOf(track));
+        }
+        saveQueue();
+        savePlace();
+    }
+
+    /** The current track first, then the rest of the list in a random order. */
+    private void mixQueue() {
+        List<Track> q = new ArrayList<Track>(queue);
+        Track first = q.remove(index);
+        java.util.Collections.shuffle(q);
+        q.add(0, first);
+        queue = q;
+        index = 0;
+    }
+
     /** Moves through the queue. Returns false at either end; with Repeat on the whole list it wraps round. */
-    public boolean skip(int dir) {
+    public boolean skip(int dir) { return skip(dir, playing()); }
+
+    private boolean skip(int dir, boolean play) {
         int i = index + dir, n = queue.size();
         if (i < 0 || i >= n) {
             if (repeat != REPEAT_LIST || n == 0) return false;
             i = (i + n) % n;
         }
         index = i;
-        load(queue.get(i), 0, playing());
+        load(queue.get(i), 0, play);
         return true;
     }
 
     /** Writes the queue (file paths, one per line) on a background thread of SharedPreferences. */
     private void saveQueue() {
+        resumeQueue.edit().putString("paths", paths(queue)).putString("ordered", shuffle ? paths(ordered) : "").apply();
+    }
+
+    private static String paths(List<Track> list) {
         StringBuilder b = new StringBuilder();
-        for (Track t : queue) b.append(t.filePath).append('\n');
-        resumeQueue.edit().putString("paths", b.toString()).apply();
+        for (Track t : list) b.append(t.filePath).append('\n');
+        return b.toString();
+    }
+
+    private static List<Track> tracks(Library lib, String paths) {
+        List<Track> q = new ArrayList<Track>();
+        for (String p : paths.split("\n")) {
+            Track n = p.isEmpty() ? null : lib.trackAt(p);
+            if (n != null) q.add(n);
+        }
+        return q;
     }
 
     /** Writes which track of the queue is loaded and where it is. Cheap: two numbers. */
@@ -304,15 +410,14 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         String path = resumePlace.getString("path", null);
         Track t = path == null ? null : lib.trackAt(path);
         if (t == null) { changed(); return; }
-        List<Track> q = new ArrayList<Track>();
-        for (String p : resumeQueue.getString("paths", "").split("\n")) {
-            Track n = p.isEmpty() ? null : lib.trackAt(p);
-            if (n != null) q.add(n);
-        }
+        List<Track> q = tracks(lib, resumeQueue.getString("paths", ""));
+        shuffle = prefs.shuffle();
+        ordered = tracks(lib, resumeQueue.getString("ordered", ""));
         int at = resumePlace.getInt("index", -1);
         if (at < 0 || at >= q.size() || q.get(at) != t) at = q.indexOf(t);
         if (at < 0) { q.clear(); q.add(t); at = 0; }
         queue = q;
+        if (!shuffle || !ordered.contains(t)) ordered = q;
         index = at;
         // at least 1 ms, so the start point (first memory cue) does not move a track that was resumed
         load(t, Math.max(1, resumePlace.getInt("ms", 0)), false);
@@ -358,7 +463,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
             return;
         }
         try {
-            mp = new MediaPlayer();
+            mp = mediaPlayer(f);
             mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
             mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
             mp.setOnPreparedListener(this);
@@ -419,8 +524,10 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     }
 
     @Override public void onCompletion(MediaPlayer p) {
-        if (repeat == REPEAT_TRACK) { load(track, 0, true); return; }
-        if (!skip(1)) {
+        boolean stop = sleep == SLEEP_TRACK_END;
+        if (stop) sleep = 0;
+        if (repeat == REPEAT_TRACK) { load(track, 0, !stop); return; }
+        if (!skip(1, !stop && prefs.autoNext())) {
             pauseNow();
             basePos = durationMs();
         }

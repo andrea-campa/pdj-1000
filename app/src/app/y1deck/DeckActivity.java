@@ -1,10 +1,13 @@
 package app.y1deck;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.media.AudioManager;
+import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -84,11 +87,17 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         super.onResume();
         if (blank) setBlank(false); // the system screen came back on (power button)
         main.post(minuteTick);
+        IntentFilter power = new IntentFilter(Intent.ACTION_POWER_CONNECTED);
+        power.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        registerReceiver(powerChange, power);
+        stayOnChanged();
+        view.clockChanged(); // it may have been set in another app
         reloadIfChanged();
     }
 
     @Override protected void onPause() {
         main.removeCallbacks(minuteTick);
+        unregisterReceiver(powerChange);
         deck.edits.flush();
         super.onPause();
     }
@@ -235,15 +244,14 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         if (mode == Prefs.CLICK_OFF || now - lastTick < 30) return; // fast spins stay quiet
         lastTick = now;
         if (mode == Prefs.CLICK_SOUND) {
-            if (!clicks.play(deck.prefs.clickSound(), deck.prefs.clickLevel()))
-                ((AudioManager) getSystemService(AUDIO_SERVICE)).playSoundEffect(AudioManager.FX_KEY_CLICK, 0.5f);
+            clicks.play(deck.prefs.clickSound(), deck.prefs.clickLevel());
         } else {
             Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
             if (v != null && v.hasVibrator()) v.vibrate(VIBRATION_MS[mode]);
         }
     }
 
-    /** Not throttled; ClickSound.play stops the click still sounding, so the old and new never overlap. */
+    /** Not throttled: a changed sound or volume is always heard. */
     @Override public void previewClick() {
         lastTick = 0;
         tick();
@@ -270,7 +278,27 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         lp.screenBrightness = on ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF : Prefs.BRIGHT_LEVELS[deck.prefs.brightness()];
         getWindow().setAttributes(lp);
         view.setBlank(on);
+        stayOnChanged();
     }
+
+    private final BroadcastReceiver powerChange = new BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) {
+            stayOn(Intent.ACTION_POWER_CONNECTED.equals(i.getAction()));
+        }
+    };
+
+    /** Stay on when charging: the window keeps the screen on while plugged in, unless it was turned off with Centre. */
+    @Override public void stayOnChanged() {
+        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        stayOn(b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0);
+    }
+
+    private void stayOn(boolean plugged) {
+        if (plugged && !blank && deck.prefs.stayOn()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    @Override public void clockChanged() { view.clockChanged(); }
 
     /** Settings, Brightness: set for this window only, so the Y1's other screens keep theirs. */
     @Override public android.content.Context context() { return this; }

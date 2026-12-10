@@ -1,8 +1,11 @@
 # Build output
 app/build/
+helper/build/
 
 # Signing key (its password is in the macOS Keychain)
 app/signing/
+# Android's public platform test key, fetched from AOSP (see README)
+helper/signing/
 *.keystore
 *.jks
 

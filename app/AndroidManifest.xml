@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Optional click on each wheel step. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Settings, Screen off after: the Y1's own screen timeout. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <!-- The equalizer (android.media.audiofx.Equalizer) on the music. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Bluetooth earbuds: turn Bluetooth on, search, pair and connect (Bluetooth screen). -->

@@ -20,6 +20,7 @@ import app.y1deck.ui.Ui;
  */
 final class DeckView extends View {
     private static final long TRANSITION_MS = 160;
+    private static final long REFRESH_MS = 16; // the display draws 60 times a second
     private Deck deck;
     private Ui ui;
     private long transitionStart;
@@ -28,6 +29,9 @@ final class DeckView extends View {
     private long clockMinute = -1;
     private String clockText = "", batteryText = "";
     private long batteryRead;
+
+    /** The clock, its zone or its format was set: make its text again. */
+    void clockChanged() { clockMinute = -1; invalidate(); }
 
     DeckView(Context context) {
         super(context);
@@ -85,7 +89,9 @@ final class DeckView extends View {
 
         if (moving || toast || vol) postInvalidateOnAnimation();
         else if (s.animating()) {
-            if (s.frameMs() > 0) postInvalidateDelayed(s.frameMs());
+            // from the start of this frame to the start of the next, so the time spent drawing counts too
+            // and half a refresh early: a timer that ends just after a refresh waits for the next one
+            if (s.frameMs() > 0) postInvalidateDelayed(Math.max(1, s.frameMs() - REFRESH_MS / 2 - (SystemClock.uptimeMillis() - now)));
             else postInvalidateOnAnimation();
         }
     }
@@ -99,12 +105,14 @@ final class DeckView extends View {
         if (minute != clockMinute) { // made once a minute, not every frame
             clockMinute = minute;
             Calendar cal = Calendar.getInstance();
-            clockText = String.format(java.util.Locale.ROOT, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE));
+            boolean h24 = android.text.format.DateFormat.is24HourFormat(getContext());
+            int hour = cal.get(h24 ? Calendar.HOUR_OF_DAY : Calendar.HOUR);
+            clockText = String.format(java.util.Locale.ROOT, h24 ? "%02d:%02d" : "%d:%02d", !h24 && hour == 0 ? 12 : hour, cal.get(Calendar.MINUTE));
         }
         x -= ui.text(c, clockText, x, base, 15, Ui.FG, true, 0, 1) + ui.px(10);
         int pct = battery();
         if (pct != batteryShown) { batteryShown = pct; batteryText = pct < 0 ? "" : pct + "%"; }
-        x -= ui.text(c, batteryText, x, base, 15, Ui.DIM, false, 0, 1) + ui.px(6);
+        if (deck.prefs.batteryPercent()) x -= ui.text(c, batteryText, x, base, 15, Ui.DIM, false, 0, 1) + ui.px(6);
         ui.battery(c, x - ui.px(21), (bar - ui.px(10)) / 2, Math.max(0, pct), Ui.DIM);
         x -= ui.px(21 + 9);
         if (deck.track() != null) {
@@ -133,7 +141,7 @@ final class DeckView extends View {
         ui.text(c, text, x, ui.baseline(top, bh, 19), 19, Ui.FG, true, maxText, -1);
     }
 
-    /** Hold Play/Pause and turn the wheel: a bar in the middle of the screen. */
+    /** The volume bar, in the middle of the screen: opened by holding Play/Pause (Deck.playHold). */
     private void drawVolume(Canvas c, float w, float bar, float h) {
         int v = deck.host.volume(), max = Math.max(1, deck.host.maxVolume());
         float bw = ui.px(320), bh = ui.px(72), left = (w - bw) / 2, top = bar + (h - bar - bh) / 2, pad = ui.px(20);

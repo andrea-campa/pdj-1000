@@ -5,7 +5,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -34,6 +33,7 @@ public final class Ui {
     private final Typeface regular = Typeface.create("sans-serif-condensed", Typeface.NORMAL);
     private final Typeface bold = Typeface.create("sans-serif-condensed", Typeface.BOLD);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private final TextCache cache = new TextCache();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
@@ -78,21 +78,21 @@ public final class Ui {
     }
 
     public float measure(CharSequence s, float sizeRef, boolean isBold) {
-        return paint(sizeRef, isBold, FG).measureText(s, 0, s.length());
+        return cache.width(s.toString(), paint(sizeRef, isBold, FG), isBold);
     }
 
     /** One line of text, ellipsized to maxWidth (0 = no limit). align: -1 left, 0 centre, 1 right of x. Returns drawn width. */
     public float text(Canvas c, CharSequence s, float x, float baseline, float sizeRef, int color, boolean isBold, float maxWidth, int align) {
         if (s == null || s.length() == 0) return 0;
         TextPaint p = paint(sizeRef, isBold, color);
-        float w = p.measureText(s, 0, s.length());
-        CharSequence fitted = s;
+        String fitted = s.toString();
+        float w = cache.width(fitted, p, isBold);
         if (maxWidth > 0 && w > maxWidth) {
-            fitted = fitted(s, p, sizeRef, isBold, maxWidth);
-            w = p.measureText(fitted, 0, fitted.length());
+            fitted = fitted(s, p, sizeRef, isBold, maxWidth).toString();
+            w = cache.width(fitted, p, isBold);
         }
         float left = align < 0 ? x : align == 0 ? x - w / 2 : x - w;
-        c.drawText(fitted, 0, fitted.length(), left, baseline, p);
+        cache.draw(c, fitted, left, baseline, p, isBold);
         return w;
     }
 
@@ -113,15 +113,11 @@ public final class Ui {
 
     /** Wrapped text; draw it with {@link #draw(Canvas, StaticLayout, float, float)}. */
     public StaticLayout wrap(CharSequence s, float sizeRef, int color, boolean isBold, float width) {
-        TextPaint p = new TextPaint(paint(sizeRef, isBold, color));
-        return new StaticLayout(s, p, (int) Math.max(1, width), Layout.Alignment.ALIGN_NORMAL, 1.15f, 0, false);
+        return cache.wrap(s.toString(), paint(sizeRef, isBold, color), isBold, (int) Math.max(1, width));
     }
 
     public void draw(Canvas c, StaticLayout layout, float x, float y) {
-        c.save();
-        c.translate(x, y);
-        layout.draw(c);
-        c.restore();
+        cache.draw(c, layout, x, y);
     }
 
     /** Baseline that vertically centres text of this size in a band. */
@@ -170,6 +166,11 @@ public final class Ui {
             case "mute": path.moveTo(2, 6); path.lineTo(5, 6); path.lineTo(9, 3); path.lineTo(9, 13); path.lineTo(5, 10); path.lineTo(2, 10); path.close();
                 line(11, 6, 15, 10); line(15, 6, 11, 10); break;
             case "plus": line(8, 3, 8, 13); line(3, 8, 13, 8); break;
+            case "shuffle": path.moveTo(2, 4.5f); path.lineTo(4.5f, 4.5f); path.lineTo(10, 11.5f); path.lineTo(14, 11.5f);
+                path.moveTo(2, 11.5f); path.lineTo(4.5f, 11.5f); path.lineTo(10, 4.5f); path.lineTo(14, 4.5f);
+                path.moveTo(12, 2.5f); path.lineTo(14, 4.5f); path.lineTo(12, 6.5f); path.moveTo(12, 9.5f); path.lineTo(14, 11.5f); path.lineTo(12, 13.5f); break;
+            case "repeat": path.moveTo(2, 8); path.lineTo(2, 4.5f); path.lineTo(13, 4.5f); path.moveTo(11, 2.5f); path.lineTo(13, 4.5f); path.lineTo(11, 6.5f);
+                path.moveTo(14, 8); path.lineTo(14, 11.5f); path.lineTo(3, 11.5f); path.moveTo(5, 9.5f); path.lineTo(3, 11.5f); path.lineTo(5, 13.5f); break;
             case "chev": path.moveTo(6, 3); path.lineTo(11, 8); path.lineTo(6, 13); break;
             case "check": path.moveTo(3.5f, 8.5f); path.lineTo(6.5f, 11.5f); path.lineTo(12.5f, 4.5f); break;
             case "bt": path.moveTo(4.5f, 5); path.lineTo(11.5f, 11); path.lineTo(8, 14); path.lineTo(8, 2); path.lineTo(11.5f, 5); path.lineTo(4.5f, 11); break;

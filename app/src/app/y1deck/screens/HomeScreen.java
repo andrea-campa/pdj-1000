@@ -22,6 +22,7 @@ public final class HomeScreen extends ListScreen {
             if (deck.track() == null) deck.toast("Pick a track to play");
             else deck.push(new NowPlayingScreen(deck));
         }));
+        rows.add(new Row.Nav("repeat", "Playback", PlaybackScreen.summary(deck), null, () -> deck.push(new PlaybackScreen(deck))));
         // most used first: the player, then ways to find a track, then setup and extras
         if (lib == null) {
             rows.add(new Row.Message("No rekordbox export loaded yet."));
@@ -30,6 +31,7 @@ public final class HomeScreen extends ListScreen {
             rows.add(new Row.Nav("search", "Search", "Title, artist or file name", null,
                     () -> deck.push(TextEntryScreen.search(deck, "", q -> deck.replaceTop(new SearchScreen(deck, q))))));
             rows.add(new Row.Nav("note", "All Tracks", null, String.valueOf(lib.tracks.size()), () -> deck.push(TrackListScreen.collection(deck))));
+            rows.add(new Row.Nav("shuffle", "Shuffle All", "Every track, in a random order", null, deck::shuffleAll));
             if (t != null) {
                 int n = TrackListScreen.mixesWell(deck).size();
                 rows.add(new Row.Nav("mix", "Mixes Well", "Key fits, BPM within 6%", String.valueOf(n), () -> deck.push(TrackListScreen.mixes(deck))));
