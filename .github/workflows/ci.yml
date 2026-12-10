@@ -31,13 +31,18 @@ jobs:
         run: app/build.sh
 
       - name: Build the helper
-        # Android's public platform test key, as the README describes.
+        # Android's public platform test key, from AOSP's GitHub mirror (googlesource refuses CI
+        # runners), checked against the same files fetched from googlesource.
         run: |
           mkdir -p helper/signing
           for f in platform.pk8 platform.x509.pem; do
-            curl -sSf "https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security/$f?format=TEXT" | base64 -d > "helper/signing/$f"
+            curl -sSfL "https://raw.githubusercontent.com/aosp-mirror/platform_build/main/target/product/security/$f" -o "helper/signing/$f"
           done
-          helper/build.sh
+          cd helper/signing && sha256sum -c - <<'SUMS'
+          1ad8ef556870edb70f69a9d3c112544c07de5162ba440d84d33f8bb0c5962875  platform.pk8
+          9837de028f460c35cc8d3fa45f14eecce30f6fbfe4b93d399aef1acb80c20d14  platform.x509.pem
+          SUMS
+          cd ../.. && helper/build.sh
 
       - name: Checks
         run: app/test/run.sh
