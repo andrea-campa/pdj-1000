@@ -30,6 +30,7 @@ import java.util.Map;
 import app.y1deck.export.ExportReader;
 import app.y1deck.export.IndexCache;
 import app.y1deck.export.Library;
+import app.y1deck.export.Track;
 import app.y1deck.export.WriteBack;
 import app.y1deck.screens.ButtonSetupScreen;
 import app.y1deck.screens.MessageScreen;
@@ -48,6 +49,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
     private Deck deck;
     private PlayerService player;
     private String loadedStamp;
+    private Track lastTrack;
     private boolean loading, manual;
     private ButtonSetupScreen setup;
 
@@ -183,12 +185,10 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         }
         loadedStamp = stamp;
         deck.setLibrary(lib);
-        if (first) {
-            deck.reset(deck.track() != null ? new NowPlayingScreen(deck) : null);
-        } else {
-            deck.redraw();
-            deck.toast(lib.tracks.size() + " tracks ready");
-        }
+        // A new export invalidates every Track, Playlist and Tag object on the stack.
+        lastTrack = deck.track();
+        deck.reset(deck.track() != null ? new NowPlayingScreen(deck) : null);
+        if (!first) deck.toast(lib.tracks.size() + " tracks ready");
     }
 
     @Override public void sendEdits() { startSend(false); }
@@ -220,7 +220,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
             boolean failed = false;
             try {
                 WriteBack.Result r = SendEdits.run(this, lib, list, playlists, deck.prefs, text -> main.post(() -> deck.sendProgress(text, true)));
-                main.post(() -> { deck.edits.playsWritten(list); deck.edits.playlistsWritten(playlists); });
+                main.post(() -> { deck.edits.playsWritten(list); deck.edits.written(list, lib); deck.edits.playlistsWritten(playlists); });
                 if (auto) {
                     status = "Saved to the export at " + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date())
                             + ". Put the card in the computer and choose Update Collection in rekordbox.";
@@ -491,6 +491,11 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
 
     @Override public void onPlayerChanged() {
         deck.takePlays();
+        Track now = deck.track();
+        if (now != lastTrack) {
+            lastTrack = now;
+            deck.trackChanged();
+        }
         deck.redraw();
     }
     @Override public void onPlayerError(String message) { deck.toast(message); }

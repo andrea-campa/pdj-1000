@@ -19,6 +19,9 @@ public final class Track {
     public int rating;
     public int color;
     public String comment;
+    /** What the export has: an edit that puts these back is not an edit, so it stops counting and is not written. */
+    public int exportRating, exportColor;
+    public String exportComment;
     public final List<Tag> tags = new ArrayList<Tag>();
 
     Track(int id, String title, String artist, String album, String genre, String label, String key,
@@ -45,6 +48,9 @@ public final class Track {
         this.rating = rating;
         this.color = color;
         this.comment = comment;
+        this.exportRating = rating;
+        this.exportColor = color;
+        this.exportComment = comment == null ? "" : comment;
     }
 
     public float bpm() { return tempo / 100f; }

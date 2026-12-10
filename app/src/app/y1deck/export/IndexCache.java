@@ -160,10 +160,11 @@ public final class IndexCache {
         return p;
     }
 
-    /** writeUTF holds 64 KB at most; longer strings (never seen in an export) are cut. */
+    /** writeUTF holds 64 KB at most. A string this long (never seen in an export) means no cache, not a cut one. */
     private static void str(DataOutputStream out, String s) throws IOException {
         if (s == null) s = "";
-        out.writeUTF(s.length() > 16000 ? s.substring(0, 16000) : s);
+        if (s.length() > 16000) throw new IOException("string too long for the index cache");
+        out.writeUTF(s);
     }
 
     private static void close(java.io.Closeable c) {

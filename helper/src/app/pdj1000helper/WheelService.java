@@ -37,6 +37,7 @@ public final class WheelService extends Service implements Runnable {
     /** struct input_event on a 32-bit kernel: 8 bytes of time, type, code, value. */
     private static final int EVENT_BYTES = 16;
     private Thread thread;
+    private volatile DataInputStream input;
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -55,6 +56,7 @@ public final class WheelService extends Service implements Runnable {
             File dev = device();
             if (dev == null) throw new IOException("No wheel found");
             in = new DataInputStream(new FileInputStream(dev));
+            input = in;
             byte[] e = new byte[EVENT_BYTES];
             Method inject = InputManager.class.getMethod("injectInputEvent", InputEvent.class, int.class);
             Object input = InputManager.class.getMethod("getInstance").invoke(null);
@@ -75,9 +77,20 @@ public final class WheelService extends Service implements Runnable {
         } catch (Exception x) {
             Log.w(TAG, "The wheel does not work in Android's own screens", x);
         } finally {
+            input = null;
             if (in != null) try { in.close(); } catch (IOException ignored) {}
         }
         new android.os.Handler(getMainLooper()).post(() -> { thread = null; stopSelf(); });
+    }
+
+    @Override public void onDestroy() {
+        Thread t = thread;
+        thread = null;
+        DataInputStream in = input;
+        input = null;
+        if (in != null) try { in.close(); } catch (IOException ignored) {}
+        if (t != null) t.interrupt();
+        super.onDestroy();
     }
 
     private static void press(Object input, Method inject, int key) throws Exception {
@@ -106,7 +119,8 @@ public final class WheelService extends Service implements Runnable {
             try { activity.dumpAsync(pipe[1].getFileDescriptor(), new String[] { "top" }); } finally { pipe[1].close(); }
             for (String l; (l = r.readLine()) != null; ) {
                 if (!l.contains("android:id/button_once}") && !l.contains("android:id/button_always}")) continue;
-                String[] part = l.trim().split(" ");
+                String[] part = l.trim().split("\\s+");
+                if (part.length < 3 || part[1].length() < 3 || part[2].length() < 2) continue;
                 picked |= part[1].charAt(2) == 'E';
                 onButton |= part[2].charAt(1) == 'F';
             }

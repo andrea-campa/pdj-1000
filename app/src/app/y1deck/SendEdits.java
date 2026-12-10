@@ -29,7 +29,14 @@ final class SendEdits {
             }
             @Override public void put(SqlCipher.Keys keys) { prefs.exportKeys(keys.encode()); }
         };
-        return WriteBack.run(lib.root, list, playlists, new File(context.getCacheDir(), "writeback"), AndroidDb::new, cache, progress);
+        File work = new File(context.getCacheDir(), "writeback");
+        try {
+            return WriteBack.run(lib.root, list, playlists, work, AndroidDb::new, cache, progress);
+        } finally {
+            // Never leave a decrypted copy of the library in the cache, whatever happened.
+            File[] left = work.listFiles();
+            if (left != null) for (File f : left) f.delete();
+        }
     }
 
     private static final class AndroidDb implements WriteBack.Database {
@@ -80,10 +87,13 @@ final class SendEdits {
             }
         }
 
+        @Override public void commit() {
+            db.setTransactionSuccessful();
+        }
+
         @Override public void close() {
             try {
-                db.setTransactionSuccessful();
-                db.endTransaction();
+                db.endTransaction(); // no commit(): an error path rolls back
             } finally {
                 db.close();
             }

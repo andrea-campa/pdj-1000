@@ -23,6 +23,10 @@ public final class TrackInfoScreen extends ListScreen {
 
     @Override public String title() { return "Track Info"; }
 
+    @Override public void onShow() { if (deck.track() != t) { deck.back(); return; } super.onShow(); }
+
+    @Override public void trackChanged() { if (deck.track() != t) deck.back(); else refresh(); }
+
     @Override protected List<Row> build() {
         List<Row> rows = new ArrayList<>();
         rows.add(new Row.Hero(t, deck.artSource));

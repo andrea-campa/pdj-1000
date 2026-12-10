@@ -50,6 +50,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     public interface StartFound { void found(int ms); }
 
     private static final int NOTIFICATION = 1;
+    private static final String ACTION_TOGGLE = "app.y1deck.TOGGLE", ACTION_NEXT = "app.y1deck.NEXT";
     /** How long a track waits for its start point before playing from where it is. */
     private static final long START_WAIT_MS = 2000;
     private static final long POLL_MS = 500;
@@ -254,7 +255,9 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     @Override public IBinder onBind(Intent intent) { return binder; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction())) {
+        if (intent != null && ACTION_TOGGLE.equals(intent.getAction())) toggle();
+        else if (intent != null && ACTION_NEXT.equals(intent.getAction())) skip(1);
+        else if (intent != null && Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction())) {
             KeyEvent e = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
             if (e != null) mediaKey(e.getKeyCode());
         }
@@ -286,6 +289,12 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         }
         if (track != null && lib.trackAt(track.filePath) == null) {
             release();
+            loopIn = loopOut = -1;
+            main.removeCallbacks(loopCheck);
+            main.removeCallbacks(armedCheck);
+            armedFor = null;
+            armedIn = new int[0];
+            armedOut = new int[0];
             track = null;
             queue = new ArrayList<Track>();
             ordered = queue;
@@ -311,7 +320,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     public static MediaPlayer mediaPlayer(File f) { return AiffPlayer.plays(f.getPath()) ? new AiffPlayer() : new MediaPlayer(); }
 
     public Track track() { return track; }
-    public boolean playing() { return playing || wantPlay && (!prepared || !startKnown); }
+    public boolean playing() { return mp != null && (playing || wantPlay && (!prepared || !startKnown)); }
     public List<Track> queue() { return queue; }
     public int index() { return index; }
 
@@ -337,9 +346,9 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         ordered = new ArrayList<Track>(list);
         queue = ordered;
         index = at;
-        if (shuffle) mixQueue();
+        if (shuffle) mixQueue(); // the selected track is first now, and index is 0
         saveQueue();
-        load(queue.get(at), startMs, true);
+        load(queue.get(index), startMs, true);
     }
 
     /** Settings, Repeat: what happens at the end of a track. */
@@ -430,7 +439,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     }
 
     public void toggle() {
-        if (track == null) return;
+        if (track == null || mp == null) return; // a failed load has no player to start
         if (!prepared) { wantPlay = !wantPlay; changed(); return; }
         if (!startKnown && wantPlay && !playing) { wantPlay = false; changed(); return; } // shown as playing while it waits
         if (playing) pauseNow(); else startNow();
@@ -626,12 +635,19 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
 
     private void showNotification() {
         Intent open = new Intent(this, DeckActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        PendingIntent toggle = PendingIntent.getService(this, 1,
+                new Intent(this, PlayerService.class).setAction(ACTION_TOGGLE), flags);
+        PendingIntent next = PendingIntent.getService(this, 2,
+                new Intent(this, PlayerService.class).setAction(ACTION_NEXT), flags);
         Notification n = new Notification.Builder(this)
                 .setSmallIcon(getApplicationInfo().icon)
                 .setContentTitle(track.title)
                 .setContentText(track.artist)
                 .setOngoing(true)
                 .setContentIntent(PendingIntent.getActivity(this, 0, open, 0))
+                .addAction(android.R.drawable.ic_media_pause, "Pause", toggle)
+                .addAction(android.R.drawable.ic_media_next, "Next", next)
                 .build();
         startForeground(NOTIFICATION, n);
         foreground = true;
@@ -668,6 +684,18 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
 
     private void fail(String message) {
         release();
+        // Nothing is playing: do not leave the status bar showing a play symbol, and do not
+        // make the first Play/Pause press look as if it did nothing.
+        playing = false;
+        wantPlay = false;
+        prepared = false;
+        startKnown = true;
+        loopIn = loopOut = -1;
+        main.removeCallbacks(loopCheck);
+        main.removeCallbacks(armedCheck);
+        armedFor = null;
+        armedIn = new int[0];
+        armedOut = new int[0];
         if (listener != null) listener.onPlayerError(message);
         changed();
     }

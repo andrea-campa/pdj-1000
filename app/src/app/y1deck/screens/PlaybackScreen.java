@@ -9,9 +9,16 @@ import app.y1deck.Prefs;
 import app.y1deck.ui.ListScreen;
 import app.y1deck.ui.Row;
 
-/** How the music plays on: shuffle, repeat, sleep timer and so on. Opened from Settings and from the Deck menu. */
+/** How the music plays on: shuffle, repeat, sleep timer and so on. Opened from Settings, and by holding Centre on those quick menu items. */
 public final class PlaybackScreen extends ListScreen {
-    public PlaybackScreen(Deck deck) { super(deck); }
+    private final int initial;
+
+    public PlaybackScreen(Deck deck) { this(deck, 0); }
+
+    /** Opens on a particular row: 0 Shuffle, 1 Repeat, 2 Sleep timer. */
+    public PlaybackScreen(Deck deck, int initial) { super(deck); this.initial = initial; }
+
+    @Override public void onShow() { super.onShow(); select(initial); }
 
     @Override public String title() { return "Playback"; }
 

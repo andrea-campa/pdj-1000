@@ -54,6 +54,8 @@ public final class WriteBack {
         int update(String sql, Object... args) throws IOException;
         /** Runs a query and returns the first column of its first row as a number, or -1 for no row. */
         long query(String sql, Object... args) throws IOException;
+        /** Makes the transaction permanent; close() rolls it back if this was not called. */
+        void commit() throws IOException;
         void close() throws IOException;
     }
 
@@ -81,6 +83,8 @@ public final class WriteBack {
         /** ANLZ0000.DAT of the track (needed for cues and the grid). */
         public File analysis;
         public float bpm;
+        /** Set by the run: the track was in the export, and cues/grid were actually saved. */
+        public boolean written, cuesSaved, gridSaved, cuesSkipped, gridSkipped;
 
         public TrackEdit(String path) { this.path = path; }
     }
@@ -131,15 +135,20 @@ public final class WriteBack {
      * null when neither file would change.
      */
     private static AnlzPlan plan(TrackEdit e, Result r) throws IOException {
+        e.cuesSaved = e.gridSaved = e.cuesSkipped = e.gridSkipped = false;
         if (e.cues == null && e.grid == null) return null;
-        if (e.analysis == null || !e.analysis.isFile()) { if (e.cues != null) r.cuesSkipped++; return null; }
+        if (e.analysis == null || !e.analysis.isFile()) {
+            if (e.cues != null) { e.cuesSkipped = true; r.cuesSkipped++; }
+            if (e.grid != null) e.gridSkipped = true;
+            return null;
+        }
         File ext = Analysis.sibling(e.analysis, "EXT");
         SafeReplace.recover(e.analysis);
         SafeReplace.recover(ext);
         AnlzPlan p = new AnlzPlan(e, e.analysis, ext);
         byte[] d0 = CueLists.readAll(p.dat), x0 = ext.isFile() ? CueLists.readAll(ext) : null;
         byte[] d = d0, x = x0;
-        if (e.cues != null && x0 == null) r.cuesSkipped++;
+        if (e.cues != null && x0 == null) { e.cuesSkipped = true; r.cuesSkipped++; }
         else if (e.cues != null) {
             byte[][] built = CueLists.build(d0, x0, CueLists.merge(CueLists.read(ext), e.cues, e.bpm));
             p.cues = !Arrays.equals(built[0], d0) || !Arrays.equals(built[1], x0);
@@ -149,7 +158,11 @@ public final class WriteBack {
         if (e.grid != null && BeatGrid.offset(ByteBuffer.wrap(d)) != e.grid) {
             byte[] g = BeatGrid.withOffset(d, e.grid);
             if (g != null) { d = g; p.grid = true; }
+            else e.gridSkipped = true;
         }
+        // Nothing to write is fine: the export already has this cue list or offset.
+        if (e.cues != null && !e.cuesSkipped) e.cuesSaved = true;
+        if (e.grid != null && !e.gridSkipped) e.gridSaved = true;
         if (!p.cues && !p.grid) return null;
         p.newDat = d;
         p.newExt = x != x0 && !Arrays.equals(x, x0) ? x : null;
@@ -170,6 +183,7 @@ public final class WriteBack {
             throw new IOException("This export has no Device Library Plus database. Export again from rekordbox 6.8 or later with Device Library Plus on.");
         }
         File wal = new File(db.getPath() + "-wal"), shm = new File(db.getPath() + "-shm");
+        recoverDatabase(db, wal, false);
         if (!work.isDirectory() && !work.mkdirs()) throw new IOException("No room to work in");
         File plain = new File(work, "library.db"), verify = new File(work, "verify.db");
         clean(plain, verify);
@@ -177,11 +191,25 @@ public final class WriteBack {
         progress.step("Unlocking the export");
         byte[] salt = SqlCipher.salt(db);
         SqlCipher.Keys keys = cache.get(salt);
-        if (keys == null) {
-            keys = SqlCipher.derive(salt, SqlCipher.passphrase());
-            cache.put(keys);
+        if (keys == null) keys = SqlCipher.derive(salt, SqlCipher.passphrase());
+        try {
+            SqlCipher.decrypt(db, wal, plain, keys); // rekordbox leaves a fresh export mostly in the log
+        } catch (GeneralSecurityException | IOException first) {
+            // SQLCipher 3 and some rekordbox builds use 64,000 rounds instead of 256,000.
+            boolean opened = false;
+            for (int rounds : new int[] { 64000, 1 }) {
+                try {
+                    keys = SqlCipher.derive(salt, SqlCipher.passphrase(), rounds);
+                    SqlCipher.decrypt(db, wal, plain, keys);
+                    opened = true;
+                    break;
+                } catch (GeneralSecurityException | IOException ignored) {
+                    // try the next one
+                }
+            }
+            if (!opened) throw new IOException("Could not unlock the export database. Wrong key or an unsupported SQLCipher layout.");
         }
-        SqlCipher.decrypt(db, wal, plain, keys); // rekordbox leaves a fresh export mostly in the log
+        cache.put(keys);
 
         // work out which analysis files change, before anything on the card does
         progress.step("Checking cues and beat grids");
@@ -196,10 +224,13 @@ public final class WriteBack {
         byte[] modes = header(plain, 18, 2); // the journal mode, which an opener may change (Android's SQLite does)
         Database d = opener.open(plain);
         long history = -1, playNo = 0; // the history the plays go into, made when the first one comes
+        boolean metadata = false; // a cue or grid list was part of this run, even if its files were already right
         try {
             for (TrackEdit e : edits) {
+                e.written = false;
                 String path = rowPath(d, e.path);
                 if (path == null) { r.notInExport++; continue; }
+                e.written = true;
                 r.tracks++;
                 boolean info = false;
                 if (e.rating != null || e.color != null || e.comment != null) {
@@ -223,15 +254,17 @@ public final class WriteBack {
                     }
                     r.plays += e.newPlays;
                 }
-                AnlzPlan p = planFor(plans, e);
-                if (p != null && p.cues) {
+                if (e.cues != null && !e.cuesSkipped) {
+                    metadata = true;
                     d.update("UPDATE content SET hasModified = 1, cueUpdateCount = coalesce(cueUpdateCount, 0) + 1 WHERE path = ?", path);
                 }
-                if (p != null && p.grid) { // the beat grid is analysis data, as a CDJ's grid adjust is
+                if (e.grid != null && !e.gridSkipped) { // the beat grid is analysis data, as a CDJ's grid adjust is
+                    metadata = true;
                     d.update("UPDATE content SET hasModified = 1, analysisDataUpdateCount = coalesce(analysisDataUpdateCount, 0) + 1 WHERE path = ?", path);
                 }
             }
             if (playlists != null && !playlists.isEmpty()) writePlaylists(d, playlists, r);
+            d.commit();
         } finally {
             d.close();
         }
@@ -239,18 +272,15 @@ public final class WriteBack {
         if (plainWal.length() > 0) throw new IOException("The database was not written out fully");
         putHeader(plain, 18, modes);
 
-        boolean wrote = r.infoChanged > 0 || r.plays > 0 || r.playlistsMade > 0 || r.playlistAdds > 0 || !plans.isEmpty();
-        if (wrote) {
-            progress.step("Saving the export");
-            File tmp = new File(db.getPath() + ".y1tmp");
-            SqlCipher.encrypt(plain, tmp, keys);
-            SqlCipher.decrypt(tmp, verify, keys); // every page must check out before it replaces the original
-            replace(tmp, db);
-            // the new file already holds everything the log had; left in place, the log would be replayed over it
-            if (wal.exists() && !wal.delete()) throw new IOException("Could not remove the old database log");
-            shm.delete();
-        }
+        boolean wrote = metadata || r.infoChanged > 0 || r.plays > 0 || r.playlistsMade > 0 || r.playlistAdds > 0 || !plans.isEmpty();
 
+        // The sync setting is a small file of its own. Do it before any data changes, so a
+        // failure here leaves the card exactly as it was instead of failing after a commit.
+        if (wrote) turnOffAutomaticSync(root); // a run that changed nothing leaves the card as it was
+
+        // Write the analysis files before the database. If an ANLZ write fails, the database
+        // has not been committed, so a retry cannot insert the plays twice. Cue and grid
+        // writes are idempotent, so retrying after a database failure is harmless.
         for (int i = 0; i < plans.size(); i++) {
             progress.step("Writing analysis files " + (i + 1) + " of " + plans.size());
             AnlzPlan p = plans.get(i);
@@ -264,7 +294,14 @@ public final class WriteBack {
             if (p.grid) r.gridsChanged++;
         }
 
-        if (wrote) turnOffAutomaticSync(root); // a run that changed nothing leaves the card as it was
+        if (wrote) {
+            progress.step("Saving the export");
+            File tmp = new File(db.getPath() + ".y1tmp");
+            SqlCipher.encrypt(plain, tmp, keys);
+            SqlCipher.decrypt(tmp, verify, keys); // every page must check out before it replaces the original
+            replaceDatabase(tmp, db, wal, shm);
+        }
+
         clean(plain, verify);
         return r;
     }
@@ -307,11 +344,6 @@ public final class WriteBack {
             }
             a.written = true;
         }
-    }
-
-    private static AnlzPlan planFor(List<AnlzPlan> plans, TrackEdit e) {
-        for (AnlzPlan p : plans) if (p.edit == e) return p;
-        return null;
     }
 
     /**
@@ -395,6 +427,59 @@ public final class WriteBack {
         if (tmp.renameTo(target)) return;
         // FAT on older kernels will not rename over an existing file
         if (!target.delete() || !tmp.renameTo(target)) throw new IOException("Could not replace " + target.getName());
+    }
+
+    /**
+     * Installs a verified new database with a recoverable rename sequence. The database and
+     * its log are set aside first; if anything fails they are put back. A crash leaves either
+     * the old pair, the new database with the old pair beside it, or the .y1bak pair and a
+     * missing database, and recoverDatabase() finishes the job on the next run.
+     */
+    private static void replaceDatabase(File tmp, File db, File wal, File shm) throws IOException {
+        recoverDatabase(db, wal, true); // keep the freshly written .y1tmp
+        File bak = new File(db.getPath() + ".y1bak"), walBak = new File(wal.getPath() + ".y1bak");
+        if (!db.renameTo(bak)) throw new IOException("Could not set " + db.getName() + " aside");
+        if (wal.isFile() && !wal.renameTo(walBak)) {
+            restore(db, bak);
+            throw new IOException("Could not set the old database log aside");
+        }
+        if (!tmp.renameTo(db)) {
+            restore(db, bak);
+            if (walBak.isFile()) walBak.renameTo(wal);
+            throw new IOException("Could not put the new database in place");
+        }
+        if (shm.exists() && !shm.delete()) {
+            db.delete();
+            restore(db, bak);
+            if (walBak.isFile()) walBak.renameTo(wal);
+            throw new IOException("Could not remove the old database memory file");
+        }
+        walBak.delete();
+        bak.delete();
+    }
+
+    /** Puts the old database back if a replacement was interrupted before the new one was in place. */
+    private static void recoverDatabase(File db, File wal, boolean keepTmp) throws IOException {
+        File bak = new File(db.getPath() + ".y1bak"), walBak = new File(wal.getPath() + ".y1bak");
+        File tmp = new File(db.getPath() + ".y1tmp");
+        if (!db.isFile() && bak.isFile()) {
+            if (!bak.renameTo(db)) throw new IOException("Could not put " + db.getName() + " back from its backup");
+            if (walBak.isFile() && !walBak.renameTo(wal)) throw new IOException("Could not put the old database log back");
+        }
+        if (db.isFile()) {
+            // A database is present: either the old one was never moved or the new one was
+            // installed. In both cases the set-aside pair is stale. Do not delete the new
+            // .y1tmp while replaceDatabase is about to use it.
+            if (!keepTmp) tmp.delete();
+            bak.delete();
+            walBak.delete();
+        }
+    }
+
+    private static void restore(File db, File bak) throws IOException {
+        if (!bak.isFile()) return;
+        if (db.exists() && !db.delete()) throw new IOException("Could not remove the half-written " + db.getName());
+        if (!bak.renameTo(db)) throw new IOException("Could not put " + db.getName() + " back; it is " + bak.getName());
     }
 
     private static void clean(File... files) {

@@ -17,6 +17,7 @@ public final class ParserCheck {
         Library lib = ExportReader.read(new File(args[0]));
         System.out.printf("read in %d ms%n", (System.nanoTime() - t0) / 1_000_000);
         System.out.printf("tracks %d, root playlists %d, tag categories %d%n", lib.tracks.size(), lib.playlists.size(), lib.tagCategories.size());
+        if (lib.tracks.size() < 2) { System.out.println("ParserCheck: need at least two tracks"); System.exit(1); }
         System.out.println("sort keys: " + lib.sortKeys);
         int noKey = 0, noArtist = 0, tagged = 0, unknownKey = 0;
         for (Track t : lib.tracks) {

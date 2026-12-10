@@ -13,10 +13,10 @@ scripts call the Android build tools directly.
 - **Android 4.2 (API 17).** No Java 8+ library APIs (lambdas are fine, d8 desugars them),
   and check every new framework call against API 17.
 - **Test on a Y1.** There is no emulator setup or web mock. Install with
-  `adb install -r app/build/pdj1000.apk` and drive the player over adb:
-  - the wheel: `adb shell input keyevent KEYCODE_DPAD_DOWN` (or `UP`)
-  - Centre: `KEYCODE_DPAD_CENTER`, Menu: `KEYCODE_BACK`
-  - a screenshot: `adb shell screencap -p /data/local/tmp/s.png && adb pull /data/local/tmp/s.png`
+  `adb install -r app/build/pdj1000.apk` and drive the player with `app/tools/y1.sh`:
+  - `app/tools/y1.sh keys "d2 c"` turns the wheel twice and presses Centre
+  - `app/tools/y1.sh shot /tmp/s.png` takes a screenshot
+  - plain `adb shell input keyevent` works too, but is much slower.
 
   Injected keys arrive about 100 ms apart, slower than a real spin.
 - **The export is the user's data.** Edits go to the overlay (`Edits.java`), and the export
@@ -24,7 +24,8 @@ scripts call the Android build tools directly.
   that rekordbox's Update Collection imports, and check any new kind of edit against
   rekordbox before adding it.
 - **No root.** The helper gets its permissions from the platform test key, nothing more.
-- **Icons are drawn**, as paths in `ui/Ui.java`, not with Unicode symbols.
+- **App-bar icons are drawn** as paths in `ui/Ui.java`. Typographic glyphs such as stars,
+  chevrons and arrows are text and may use the font's characters.
 
 ## Checks
 

@@ -1,5 +1,8 @@
 package app.y1deck.screens;
 
+import android.os.Handler;
+import android.os.Looper;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -11,6 +14,7 @@ import java.util.Map;
 import app.y1deck.Deck;
 import app.y1deck.export.ExportReader;
 import app.y1deck.export.History;
+import app.y1deck.export.Library;
 import app.y1deck.export.Track;
 import app.y1deck.ui.ListScreen;
 import app.y1deck.ui.Row;
@@ -23,8 +27,32 @@ import app.y1deck.ui.Row;
  */
 public final class HistoryScreen extends ListScreen {
     private List<History> fromExport;
+    private boolean loading;
+    private final Handler main = new Handler(Looper.getMainLooper());
 
     public HistoryScreen(Deck deck, Object unused) { super(deck); }
+
+    /** export.pdb is a few megabytes; never parse it on the drawing thread. */
+    private void loadExportHistory() {
+        if (loading || fromExport != null) return;
+        final Library lib = deck.library();
+        if (lib == null) { fromExport = new ArrayList<History>(); return; }
+        loading = true;
+        new Thread(() -> {
+            List<History> h;
+            try {
+                h = ExportReader.histories(lib);
+            } catch (RuntimeException e) {
+                h = new ArrayList<History>();
+            }
+            final List<History> list = h;
+            main.post(() -> {
+                fromExport = list;
+                loading = false;
+                refresh();
+            });
+        }, "history-reader").start();
+    }
 
     @Override public String title() { return "History"; }
 
@@ -58,7 +86,7 @@ public final class HistoryScreen extends ListScreen {
             final List<Track> list = e.getValue();
             rows.add(new Row.Nav(null, name, null, String.valueOf(list.size()), () -> deck.push(TrackListScreen.history(deck, name, list))));
         }
-        if (fromExport == null) fromExport = ExportReader.histories(deck.library());
+        if (fromExport == null) { loadExportHistory(); rows.add(new Row.Message("Reading the export's history…")); return rows; }
         rows.add(new Row.Section("From the export"));
         if (fromExport.isEmpty()) rows.add(new Row.Message("None. A CDJ or XDJ writes its history here; rekordbox empties it when it imports it."));
         for (History h : fromExport) {

@@ -9,12 +9,19 @@ import java.util.List;
 import app.y1deck.export.Cue;
 import app.y1deck.export.Playlist;
 import app.y1deck.screens.AddToPlaylistScreen;
+import app.y1deck.screens.BluetoothScreen;
+import app.y1deck.screens.CuePage;
+import app.y1deck.screens.EqScreen;
+import app.y1deck.screens.PlaybackScreen;
+import app.y1deck.screens.SettingsScreen;
+import app.y1deck.screens.TrackInfoScreen;
 import app.y1deck.screens.TrackListScreen;
 
 /**
  * The quick menu: a ring of shortcuts over any screen, opened by holding Centre. The wheel goes round
  * it and Centre uses the item: switches and choices change in place and the ring stays, anything that
- * opens a page or acts once closes it. Which items it has, and their order, are set in Settings.
+ * opens a page or acts once closes it. Holding Centre on an item instead opens the page where that item
+ * is set. Which items it has, and their order, are set in Settings.
  */
 public final class QuickMenu {
     public enum Item {
@@ -165,6 +172,7 @@ public final class QuickMenu {
                 return false;
             case HOT_CUE: {
                 if (d.track() == null || p == null) { d.toast("Pick a track to play"); return true; }
+                if (!d.canEditCues()) { d.toast("Reading the cues, try again in a moment"); return true; }
                 int slot = freeHotSlot(d);
                 if (slot == 0) { d.toast("Hot cues A to H are all set"); return true; }
                 int color = app.y1deck.ui.Ui.CUE_COLORS[(slot - 1) % app.y1deck.ui.Ui.CUE_COLORS.length];
@@ -178,6 +186,7 @@ public final class QuickMenu {
             }
             case MEMORY_CUE: {
                 if (d.track() == null || p == null) { d.toast("Pick a track to play"); return true; }
+                if (!d.canEditCues()) { d.toast("Reading the cues, try again in a moment"); return true; }
                 if (p.looping()) { d.saveLoop(); return false; }
                 int at = Math.max(0, d.quantized(d.positionMs()));
                 List<Cue> cues = d.cues();
@@ -203,6 +212,40 @@ public final class QuickMenu {
             }
             case SCREEN_OFF: d.host.screenOff(); return false;
             default: return false;
+        }
+    }
+
+    /**
+     * Holding Centre on the ring opens the page where the item is set, or where the thing it does is
+     * done. Nothing is opened for an item that needs a loaded track when there is none.
+     */
+    static void settings(Deck d, Item i) {
+        switch (i) {
+            case BLUETOOTH: case EARBUDS: d.push(new BluetoothScreen(d)); return;
+            case EQ: d.push(new EqScreen(d, "on")); return;
+            case EQ_PRESET: d.push(new EqScreen(d, "preset")); return;
+            case SHUFFLE: d.push(new PlaybackScreen(d, 0)); return;
+            case REPEAT: d.push(new PlaybackScreen(d, 1)); return;
+            case SLEEP: d.push(new PlaybackScreen(d, 2)); return;
+            case BRIGHTNESS: d.push(SettingsScreen.display(d, 0)); return;
+            case SCREEN_OFF: d.push(SettingsScreen.display(d, 1)); return;
+            case HOT_CUE:
+                if (d.track() == null) { d.toast("Pick a track to play"); return; }
+                int slot = freeHotSlot(d);
+                d.push(new CuePage(d, slot > 0 ? "p" + slot : "mem")); return;
+            case MEMORY_CUE:
+                if (d.track() == null) { d.toast("Pick a track to play"); return; }
+                d.push(new CuePage(d, "mem")); return;
+            case RATING:
+                if (d.track() == null) { d.toast("Pick a track to play"); return; }
+                d.push(new TrackInfoScreen(d, d.track())); return;
+            case ADD_LAST: case ADD_PICK:
+                if (d.track() == null || d.library() == null) { d.toast("Pick a track to play"); return; }
+                d.push(new AddToPlaylistScreen(d, d.track())); return;
+            case MIXES:
+                if (d.track() == null || d.library() == null) { d.toast("Pick a track to play"); return; }
+                d.push(TrackListScreen.mixes(d)); return;
+            default: return;
         }
     }
 

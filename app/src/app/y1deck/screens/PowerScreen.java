@@ -46,6 +46,8 @@ public final class PowerScreen extends Screen {
 
     @Override public boolean press(Button b, boolean longPress) { return true; }
 
+    @Override public boolean quickMenu() { return false; }
+
     @Override public boolean animating() { return true; }
 
     @Override public void draw(Canvas c, Ui ui, float top, float w, float h) {

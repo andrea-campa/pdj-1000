@@ -37,7 +37,7 @@ public final class BeatGrid {
         while (at + 0x18 <= b.capacity()) {
             int len = len4be(b, at + 8);
             if (len < 12 || at + len > b.capacity()) throw new IOException("Damaged analysis file");
-            if (fourcc(b, at, "PQTZ")) return at;
+            if (fourcc(b, at, "PQTZ")) return len >= 0x14 ? at : -1; // the offset lives at +0x12
             at += len;
         }
         return -1;

@@ -22,12 +22,13 @@ Update Collection picks them up.
 
 **Playing**
 - CDJ-style Now Playing with RGB, blue or 3-band waveforms, a zoomed detail wave and the
-  overview, bar counter, key and BPM
+  overview, bar counter, key, BPM and rating
 - Hot cues A to H, memory cues, loops and active loops, quantize and grid adjust
 - Shuffle, repeat, sleep timer, an EQ with presets or a seven-band parametric curve, and
   AIFF playback, which Android 4.2 lacks
 - A quick menu on a held Centre: a ring of shortcuts (Bluetooth, earbuds, EQ, shuffle, cues,
-  rating, brightness, add to playlist and more) that you choose and order in Settings
+  rating, brightness, add to playlist and more) that you choose and order in Settings. Holding
+  Centre on an item opens the page where that item is set
 
 **Edits that go back to rekordbox**
 - Rating, colour, comment, hot and memory cues, grid adjust, play counts and history,
@@ -65,8 +66,9 @@ Tested on the Y1:
 
 ## Building
 
-You need a JDK (11 or newer), Python 3, and the Android command-line tools with platform
-`android-34` and build-tools `35.0.0`. Set `ANDROID_HOME` if the SDK is not in the Homebrew
+You need a JDK (11 or newer), Python 3.8 or newer, and the Android command-line tools with
+platform `android-34` and build-tools `35.0.0`. The firmware builder also needs Pillow 9.1 or
+newer. Set `ANDROID_HOME` if the SDK is not in the Homebrew
 location.
 
 ### The app
@@ -88,8 +90,11 @@ adb install -r app/build/pdj1000.apk
 ### The helper
 
 The Y1's firmware is signed with Android's public platform test key, so an app signed with
-that key gets system permissions without root. Download the key into `helper/signing/` (it
-is not committed), then build:
+that key gets system permissions without root. The helper pins the release certificate of
+`app.y1deck`; a CI build signed with a throwaway key will not be allowed to call it. If you
+sign the app with another key, update `CLIENT_CERT` in the helper and the app certificate in
+`firmware/build.py`. Download the key into `helper/signing/` (it is not committed), then
+build:
 
 ```bash
 mkdir -p helper/signing && for f in platform.pk8 platform.x509.pem; do curl -s "https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security/$f?format=TEXT" | base64 -d > "helper/signing/$f"; done
@@ -99,13 +104,16 @@ mkdir -p helper/signing && for f in platform.pk8 platform.x509.pem; do curl -s "
 helper/build.sh && adb install -r helper/build/pdj1000helper.apk
 ```
 
+The build refuses a key that is not Android's public test key.
+
 ### Checks
 
 ```bash
 app/test/run.sh
 ```
 
-Needs `sqlite3`. CI runs the same build and checks on every push and pull request.
+Needs `sqlite3`. CI runs the same build and checks on every push to `main` and on pull requests,
+including the firmware safety checks in `firmware/test_build.py`.
 
 ## Firmware with PDJ-1000 built in
 

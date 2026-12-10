@@ -34,6 +34,9 @@ public abstract class ListScreen extends Screen {
 
     @Override public void onShow() { refresh(); }
 
+    /** A list is rebuilt from the live deck, so a new track is enough to make it current. */
+    @Override public void trackChanged() { refresh(); }
+
     public void refresh() {
         rows = build();
         laidOutFor = -1;

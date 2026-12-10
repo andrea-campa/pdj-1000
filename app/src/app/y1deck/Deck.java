@@ -137,6 +137,8 @@ public final class Deck {
     private Track analysed;
     private Analysis analysis = Analysis.EMPTY;
     private List<Cue> cues = new ArrayList<Cue>();
+    /** False from the moment a track starts loading its analysis until analysed() has run. */
+    private boolean cuesReady;
 
     // input state
     private boolean centreHeld, centreChord;
@@ -184,6 +186,7 @@ public final class Deck {
         takePlays();
         art.clear();
         analysed = null;
+        cuesReady = false;
         if (player != null) player.setLibrary(lib);
     }
 
@@ -248,8 +251,14 @@ public final class Deck {
         List<Cue> stored = edits.cues(t);
         if (stored != null) { done.found(firstMemory(stored)); return; }
         worker.execute(() -> {
-            int ms = firstMemory(Analysis.read(lib.resolve(t.analyzePath)).cues);
-            main.post(() -> done.found(ms));
+            int ms;
+            try {
+                ms = firstMemory(Analysis.read(lib.resolve(t.analyzePath)).cues);
+            } catch (RuntimeException e) {
+                ms = 0;
+            }
+            final int start = ms;
+            main.post(() -> done.found(start));
         });
     }
 
@@ -266,10 +275,17 @@ public final class Deck {
             analysed = t;
             analysis = Analysis.EMPTY;
             cues = new ArrayList<Cue>();
+            cuesReady = t == null;
             if (t != null && library != null) {
                 Library lib = library;
                 worker.execute(() -> {
-                    Analysis a = Analysis.read(lib.resolve(t.analyzePath));
+                    Analysis read;
+                    try {
+                        read = Analysis.read(lib.resolve(t.analyzePath));
+                    } catch (RuntimeException e) {
+                        read = Analysis.EMPTY; // a damaged file must not leave cue editing blocked forever
+                    }
+                    final Analysis a = read;
                     main.post(() -> analysed(t, a));
                 });
             }
@@ -283,9 +299,13 @@ public final class Deck {
         analysis = grid != null ? a.withGrid(grid) : a;
         List<Cue> stored = edits.cues(t);
         cues = stored != null ? stored : new ArrayList<>(a.cues);
+        cuesReady = true;
         armLoops();
         redraw();
     }
+
+    /** True once the loaded track's analysis has been read, so its cue list is complete. */
+    public boolean canEditCues() { return cuesReady && track() != null; }
 
     /** Tells the player which loops of the loaded track are active (Cue.active). */
     private void armLoops() {
@@ -315,6 +335,7 @@ public final class Deck {
     }
 
     public void cuesEdited() {
+        if (!cuesReady) { toast("Reading the cues, try again in a moment"); return; } // a partial list must never be saved
         java.util.Collections.sort(cues);
         Track t = track();
         if (t != null) edits.saveCues(t, cues);
@@ -377,6 +398,7 @@ public final class Deck {
     /** Keeps the active loop as a memory loop, which rekordbox imports. */
     public void saveLoop() {
         if (player == null || !player.looping()) return;
+        if (!canEditCues()) { toast("Reading the cues, try again in a moment"); return; }
         int in = player.loopIn(), out = player.loopOut();
         for (Cue c : cues()) if (!c.hot() && c.timeMs == in && c.loopMs == out) { toast("This loop is saved already"); return; }
         cues().add(new Cue(0, in, out, "", Cue.DEFAULT_MEMORY));
@@ -399,6 +421,12 @@ public final class Deck {
 
     public Screen top() { return stack.isEmpty() ? null : stack.get(stack.size() - 1); }
 
+    /** The loaded track changed: let the screen on top close or rebuild itself. */
+    public void trackChanged() {
+        Screen s = top();
+        if (s != null) s.trackChanged();
+    }
+
     public void push(Screen s) {
         Screen was = top();
         if (was != null) was.onHide();
@@ -419,8 +447,7 @@ public final class Deck {
 
     public void home() {
         if (stack.size() <= 1) return;
-        top().onHide();
-        while (stack.size() > 1) stack.remove(stack.size() - 1);
+        while (stack.size() > 1) stack.remove(stack.size() - 1).onHide();
         top().onShow();
         view.transition(-1);
     }
@@ -429,14 +456,25 @@ public final class Deck {
     public void returnToPlayer() {
         Screen was = top();
         if (was != null && !(was instanceof NowPlayingScreen)) was.onHide();
-        while (stack.size() > 1 && !(top() instanceof NowPlayingScreen)) stack.remove(stack.size() - 1);
+        while (stack.size() > 1 && !(top() instanceof NowPlayingScreen)) stack.remove(stack.size() - 1).onHide();
         if (!(top() instanceof NowPlayingScreen)) stack.add(new NowPlayingScreen(this));
         top().onShow();
         view.transition(-1);
     }
 
     void reset(Screen s) {
+        for (Screen old : stack) old.onHide(); // tools stop their sound here
         stack.clear();
+        closeQuick();
+        main.removeCallbacks(centreHold);
+        main.removeCallbacks(playHold);
+        main.removeCallbacks(pace);
+        centreHeld = false;
+        centreChord = false;
+        playHeld = false;
+        playChord = false;
+        volumeOpen = false;
+        paceSteps = 0;
         stack.add(new HomeScreen(this));
         if (s != null) stack.add(s);
         top().onShow();
@@ -444,7 +482,7 @@ public final class Deck {
     }
 
     public void replaceTop(Screen s) {
-        if (!stack.isEmpty()) stack.remove(stack.size() - 1);
+        if (!stack.isEmpty()) stack.remove(stack.size() - 1).onHide();
         push(s);
     }
 
@@ -540,17 +578,22 @@ public final class Deck {
         boolean quiet;
         if (quick != null) { quickSel = (quickSel + dir + quick.size()) % quick.size(); redraw(); moved = true; quiet = false; }
         else if (playHeld || volumeOpen()) { playChord = playHeld; main.removeCallbacks(playHold); moved = volumeStep(dir); quiet = false; }
-        else if (centreHeld && s.zoomable()) { chord(); moved = s.zoom(dir); quiet = true; }
+        else if (centreHeld) { chord(); moved = false; quiet = true; } // held Centre and the wheel: nothing, as on the ring
         else { moved = s.wheel(dir); quiet = s.quietWheel(); }
         if (moved && !quiet) host.tick();
         return moved;
     }
 
-    /** Centre acts on release: held alone it opens the quick menu, held with Prev/Next or the wheel it zooms. */
+    /** Centre acts on release: held alone it opens the quick menu, held with Prev/Next it zooms. */
     void centreDown() {
         if (volumeOpen()) { closeVolume(); return; }
-        if (quick != null) { quickPress = true; return; } // used when let go
+        if (quick != null) { // used when let go; held, the page where the item is set opens
+            quickPress = true;
+            main.postDelayed(quickHold, CENTRE_HOLD_MS);
+            return;
+        }
         Screen s = top();
+        if (s != null && !s.quickMenu()) { s.centre(); return; } // no hold, and no ring over a spinner
         if (s != null && s.instantButtons()) { s.centre(); return; } // acts on press; no hold
         centreHeld = true;
         centreChord = false;
@@ -576,7 +619,18 @@ public final class Deck {
     public int quickSel;
     private boolean quickPress;
 
-    private void closeQuick() { quick = null; quickPress = false; redraw(); }
+    /** Held Centre on the open ring: the page where the item is set, and the release then does nothing. */
+    private final Runnable quickHold = new Runnable() {
+        @Override public void run() {
+            if (quick == null || !quickPress) return;
+            quickPress = false;
+            QuickMenu.Item i = quick.get(quickSel);
+            closeQuick();
+            QuickMenu.settings(Deck.this, i);
+        }
+    };
+
+    private void closeQuick() { quick = null; quickPress = false; main.removeCallbacks(quickHold); redraw(); }
 
     /** Centre on the open ring: uses the item. */
     private void useQuick() {
@@ -594,6 +648,7 @@ public final class Deck {
     void centreUp(boolean cancel) {
         if (quickPress) {
             quickPress = false;
+            main.removeCallbacks(quickHold);
             if (!cancel && quick != null) useQuick();
             return;
         }

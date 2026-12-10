@@ -17,7 +17,7 @@ import app.y1deck.ClickSound;
  * tool when it opens and stopped when it closes.
  *
  */
-public final class ToolSound implements Runnable {
+public final class ToolSound {
     public static final int RATE = 44100;
     private static final int BLOCK = 512;
 
@@ -64,6 +64,8 @@ public final class ToolSound implements Runnable {
     private Thread thread;
     private volatile boolean running;
     private volatile long written;
+    /** A new value for every start; an older audio thread ends instead of touching the new track. */
+    private volatile int generation;
 
     public synchronized void start() {
         if (running) return;
@@ -73,31 +75,29 @@ public final class ToolSound implements Runnable {
                     Math.max(min, BLOCK * 4 * 4), AudioTrack.MODE_STREAM);
             if (track.getState() != AudioTrack.STATE_INITIALIZED) { track.release(); track = null; return; }
         } catch (IllegalArgumentException e) {
+            if (track != null) track.release();
             track = null;
             return;
         }
         written = 0;
         running = true;
+        final int gen = ++generation;
+        final AudioTrack created = track;
         track.play();
-        thread = new Thread(this, "tool-sound");
+        thread = new Thread(() -> run(gen, created), "tool-sound");
         thread.start();
     }
 
+    /** Signals the audio thread and returns at once; the thread releases its own AudioTrack. */
     public synchronized void stop() {
         running = false;
+        generation++;
         pulses.clear();
         pending.clear();
         timed.clear();
-        if (thread != null) {
-            try { thread.join(500); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
-            thread = null;
-        }
-        if (track != null) {
-            track.pause();
-            track.flush();
-            track.release();
-            track = null;
-        }
+        thread = null;
+        AudioTrack t = track;
+        if (t != null) try { t.pause(); } catch (RuntimeException ignored) { /* already released */ } // unblocks a waiting write
     }
 
     public void add(Pulse p) { pulses.add(p); }
@@ -137,12 +137,13 @@ public final class ToolSound implements Runnable {
         Voice(float[] s, float l, float r, long start) { this.s = s; this.l = l; this.r = r; this.start = start; }
     }
 
-    @Override public void run() {
+    private void run(int gen, AudioTrack mine) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
         short[] out = new short[BLOCK * 2];
         float[] mix = new float[BLOCK * 2];
         List<Voice> voices = new ArrayList<Voice>();
-        while (running) {
+        try {
+        while (running && generation == gen) {
             long from = written, to = from + BLOCK;
             for (Pulse p : pulses) {
                 if (p.next < 0) p.next = from + p.delay * RATE;
@@ -174,9 +175,18 @@ public final class ToolSound implements Runnable {
                 if (to - vo.start >= vo.s.length) voices.remove(v);
             }
             for (int i = 0; i < mix.length; i++) out[i] = (short) Math.round(Math.max(-1, Math.min(1, mix[i])) * 32767);
-            AudioTrack t = track;
-            if (t == null || t.write(out, 0, out.length) < 0) break;
-            written = to;
+            if (mine == null || mine.write(out, 0, out.length) < 0) break;
+            if (generation == gen) written = to;
+        }
+        } finally {
+            if (mine != null) {
+                try { mine.pause(); mine.flush(); } catch (RuntimeException ignored) { /* already gone */ }
+                try { mine.release(); } catch (RuntimeException ignored) { /* already released */ }
+            }
+            synchronized (this) {
+                if (track == mine) track = null;
+                if (thread == Thread.currentThread()) thread = null;
+            }
         }
     }
 

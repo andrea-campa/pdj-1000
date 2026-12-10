@@ -10,7 +10,7 @@ import app.y1deck.ui.Row;
 
 /**
  * Centre on Now Playing opens this menu for the loaded track: Cues & Loops, Beat Grid and Track
- * Info, and Playback. Menu on one of those pages comes back here.
+ * Info. Menu on one of those pages comes back here. Playback is in Settings only.
  */
 public final class DeckScreen extends ListScreen {
     public DeckScreen(Deck deck) { super(deck); }
@@ -26,7 +26,7 @@ public final class DeckScreen extends ListScreen {
         }
         if (deck.library() != null) {
             app.y1deck.export.Playlist last = deck.edits.lastPlaylist(deck.library());
-            rows.add(new Row.Nav(null, "Add to playlist", last == null ? null : last.name, null, () -> deck.push(new AddToPlaylistScreen(deck, t))));
+            rows.add(new Row.Nav(null, "Playlists", last == null ? "Add or take out this track" : last.name, null, () -> deck.push(new AddToPlaylistScreen(deck, t))));
         }
         if (deck.library() != null) rows.add(new Row.Nav(null, "Mixes Well", "Key fits, BPM within 6%", String.valueOf(TrackListScreen.mixesWell(deck).size()), () -> deck.push(TrackListScreen.mixes(deck))));
         rows.add(new Row.Nav(null, "Cues & Loops", "Hot cues, memory cues and loops", String.valueOf(deck.cues().size()), () -> deck.push(new CuePage(deck))));
@@ -35,7 +35,6 @@ public final class DeckScreen extends ListScreen {
                 ? new Row.Nav(null, "Beat Grid", "Move the grid on the waveform", gridLabel(deck.analysis().gridOffset), () -> deck.push(new GridPage(deck)))
                 : new Row.Field("Beat Grid", "None in the analysis"));
         rows.add(new Row.Nav(null, "Track Info", "Rating, colour, comment and cues", null, () -> deck.push(new TrackInfoScreen(deck, t))));
-        rows.add(new Row.Nav(null, "Playback", PlaybackScreen.summary(deck), null, () -> deck.push(new PlaybackScreen(deck))));
         return rows;
     }
 

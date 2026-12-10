@@ -12,14 +12,21 @@ import java.util.List;
 
 /**
  * Grid adjust and the two-file replace, on copies of real analysis files:
- *   java GridCheck <folder with ANLZ0000.DAT and .EXT>   (the files are rewritten, then restored)
+ *   java GridCheck <folder with ANLZ0000.DAT and .EXT>   (copied to a temp folder; the input is not changed)
  * Checks that the offset lands at PQTZ + 0x12 and nowhere else, that Analysis reads it back and
  * shifts the beats by it, that a new cue goes through SafeReplace into both files with no
  * leftovers, and that an interrupted replace (a .y1bak left behind) is undone.
  */
 public final class GridCheck {
     public static void main(String[] args) throws Exception {
-        File dir = new File(args[0]), dat = new File(dir, "ANLZ0000.DAT"), ext = new File(dir, "ANLZ0000.EXT");
+        File src = new File(args[0]);
+        File srcDat = new File(src, "ANLZ0000.DAT"), srcExt = new File(src, "ANLZ0000.EXT");
+        check("input has a DAT and an EXT", srcDat.isFile() && srcExt.isFile());
+        // Work on a copy: an interrupted test must never leave a real card changed or overwrite its .y1bak.
+        File dir = Files.createTempDirectory("gridcheck").toFile();
+        File dat = new File(dir, "ANLZ0000.DAT"), ext = new File(dir, "ANLZ0000.EXT");
+        Files.copy(srcDat.toPath(), dat.toPath());
+        Files.copy(srcExt.toPath(), ext.toPath());
         byte[] d0 = Files.readAllBytes(dat.toPath()), x0 = Files.readAllBytes(ext.toPath());
         Analysis before = Analysis.read(dat);
         check("fresh export has no offset", before.gridOffset == 0);

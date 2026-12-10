@@ -128,10 +128,10 @@ public final class TrackListScreen extends ListScreen {
             return rows;
         }
         SortKey key = current();
-        if (key != sortedBy) {
-            sorted = Library.sorted(source, key);
-            sortedBy = key;
-        }
+        // Rebuild every time: source can be a live playlist, and rating, colour or play count
+        // can change while the screen is on the stack.
+        sorted = Library.sorted(source, key);
+        sortedBy = key;
         List<SortKey> keys = deck.library().sortKeys;
         String[] labels = new String[keys.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = keys.get(i) == SortKey.DEFAULT ? defaultLabel : keys.get(i).label;
@@ -139,7 +139,7 @@ public final class TrackListScreen extends ListScreen {
 
         int seconds = 0;
         for (Track t : sorted) seconds += t.durationSec;
-        rows.add(new Row.Header(sorted.size() + " tracks · " + Math.round(seconds / 60f) + " min", "BPM · Key"));
+        rows.add(new Row.Header(sorted.size() + (sorted.size() == 1 ? " track · " : " tracks · ") + Math.round(seconds / 60f) + " min", "BPM · Key"));
         Track loaded = deck.track();
         boolean playing = deck.playing();
         List<Track> queue = sorted;

@@ -154,7 +154,7 @@ final class DeckView extends View {
             x -= ui.px(sym * 0.9f + 10);
         }
         x = drawExtras(c, s, x, base, symTop, size, sym);
-        ui.text(c, s.title(), ui.px(14), base, size, Ui.FG, true, x - ui.px(14), -1);
+        ui.text(c, s.title(), ui.px(10), base, size, Ui.FG, true, x - ui.px(10), -1);
     }
 
     /** The title keeps at least this much of the bar; a longer one is cut before the symbols are. */
@@ -165,7 +165,7 @@ final class DeckView extends View {
 
     /** Only what is on, most important first: when there is no room left beside the title, the rest is left out. Returns the new right edge. */
     private float drawExtras(Canvas c, Screen s, float x, float base, float symTop, float size, float sym) {
-        float left = ui.px(14 + 12) + Math.min(ui.measure(s.title(), size, true), ui.px(TITLE_MAX)), step = ui.px(sym + 10);
+        float left = ui.px(10 + 12) + Math.min(ui.measure(s.title(), size, true), ui.px(TITLE_MAX)), step = ui.px(sym + 10);
         long now = SystemClock.uptimeMillis();
         if (!s.animating() || now - volumeRead > 500) { // a call into the system, so not for every frame of a playing waveform
             volume = deck.host.volume();

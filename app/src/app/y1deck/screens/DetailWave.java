@@ -89,7 +89,6 @@ final class DetailWave {
         return true;
     }
 
-    /** One wheel step of scrubbing: a beat on the beat grid, a bar spinning fast; half a second a step without a grid. */
     /** Beats a wheel click scrubs: 1, then 1 bar spinning fast, then 4 bars spinning on. */
     private static final int[] SCRUB_BEATS = { 1, 4, 16 };
 
@@ -105,10 +104,25 @@ final class DetailWave {
             deck.player().seek(to);
             return true;
         }
-        int i = Math.max(0, Math.min(a.beatMs.length - 1, nearestBeat(a.beatMs, pos) + dir * step));
-        if (Math.abs(a.beatMs[i] - pos) < 5) return false; // first or last beat already
+        int n = a.beatMs.length, target;
+        if (dir > 0 && pos < a.beatMs[0]) target = 0; // before the first beat: forward goes to it
+        else if (dir < 0 && pos > a.beatMs[n - 1]) target = n - 1; // past the last: back goes to it
+        else target = nearestBeat(a.beatMs, pos) + dir * step;
+        if (target < 0) {
+            if (pos <= 0) return false; // already at the start
+            if (pos < a.beatMs[0]) { // before the first beat: back to the track start
+                wheelSeeks++;
+                deck.player().seek(0);
+                return true;
+            }
+            target = 0;
+        } else if (target >= n) {
+            if (pos >= a.beatMs[n - 1]) return false; // already at the end
+            target = n - 1;
+        }
+        if (Math.abs(a.beatMs[target] - pos) < 5) return false;
         wheelSeeks++;
-        deck.player().seek(a.beatMs[i]); // the bar counter on the waveform shows where it landed
+        deck.player().seek(a.beatMs[target]); // the bar counter on the waveform shows where it landed
         return true;
     }
 
@@ -163,12 +177,15 @@ final class DetailWave {
         return barText;
     }
 
-    /** Draws the waveform; {@code label}, when not null, takes the bar counter's place bottom left. */
     /** Now Playing always shows 2 bars; only Cues & Loops and Beat Grid zoom. */
     static final int PLAYER_ZOOM = 3;
 
-    /** {@code zoom} indexes Prefs.ZOOM_BARS: PLAYER_ZOOM on Now Playing, the zoom setting on the wave pages. */
-    void draw(Canvas c, Ui ui, Track t, Analysis a, int pos, int zoom, float left, float top, float w, float h, String label, int labelColor) {
+    /**
+     * Draws the waveform. {@code zoom} indexes Prefs.ZOOM_BARS: PLAYER_ZOOM on Now Playing, the zoom
+     * setting on the wave pages. {@code label}, when not null, takes the bar counter's place bottom
+     * left; {@code showZoom} puts the zoom label bottom right, and without it the rating goes there.
+     */
+    void draw(Canvas c, Ui ui, Track t, Analysis a, int pos, int zoom, float left, float top, float w, float h, String label, int labelColor, boolean showZoom) {
         ui.rect(c, left, top, left + w, top + h, Ui.WAVE_BG);
         boolean three = deck.prefs.waveform() == Prefs.WAVE_3BAND && a.bands != null;
         int cols = three ? a.bandColumns() : a.detailColumns();
@@ -243,7 +260,8 @@ final class DetailWave {
             }
             plate(c, ui, "LOOP", left + w - ui.px(4), top + ui.px(23), LOOP, 1);
         }
-        plate(c, ui, Prefs.ZOOM_LABELS[zoom], left + w - ui.px(4), top + h - ui.px(4), Ui.DIM, 1);
+        if (showZoom) plate(c, ui, Prefs.ZOOM_LABELS[zoom], left + w - ui.px(4), top + h - ui.px(4), Ui.DIM, 1);
+        else if (t.rating > 0) rating(c, ui, t.rating, left + w - ui.px(4), top + h - ui.px(4));
         if (label == null) { label = barCounter(a, pos); labelColor = Ui.DIM; }
         if (label != null) plate(c, ui, label, left + ui.px(4), top + h - ui.px(4), labelColor, -1);
         float px = left + w * at;
@@ -255,6 +273,14 @@ final class DetailWave {
         float tw = ui.measure(s, 17, true) + ui.px(10), h = ui.px(21), l = align < 0 ? x : x - tw;
         ui.round(c, l, bottom - h, l + tw, bottom, ui.px(2), 0xC7000000);
         ui.text(c, s, l + ui.px(5), ui.baseline(bottom - h, h, 17), 17, color, true, 0, -1);
+    }
+
+    /** The rating as five stars on the same kind of plate, where the pages that zoom show the zoom. */
+    private static void rating(Canvas c, Ui ui, int rating, float right, float bottom) {
+        float size = 17, step = ui.measure("★", size, false) + ui.px(2), h = ui.px(21);
+        float tw = 5 * step + ui.px(10), l = right - tw;
+        ui.round(c, l, bottom - h, l + tw, bottom, ui.px(2), 0xC7000000);
+        ui.stars(c, rating, l + ui.px(5), ui.baseline(bottom - h, h, size), size);
     }
 
     private void cueMark(Canvas c, Ui ui, Cue cue, float x, float lineTop, float lineBottom, float flagY) {

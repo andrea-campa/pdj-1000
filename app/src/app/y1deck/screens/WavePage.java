@@ -28,7 +28,8 @@ import app.y1deck.ui.Ui;
  * until Centre or Menu; meanwhile the waveform has a blue edge and says what the wheel moves.
  * Prev picks the playhead button and Next the zoom button, both with the wheel taken at once, from
  * any button; the same one again goes back to the button picked before the first of them, with the
- * wheel if it had it. Held, they change track. Centre held with Prev/Next or the wheel still zooms.
+ * wheel if it had it. Held, they change track. Centre held with Prev/Next zooms; holding Centre
+ * and turning the wheel does not, because the ring sends no steps while a ring button is held.
  *
  * The caption explains a button for a moment after it is picked or takes the wheel, then says
  * what is going on.
@@ -144,6 +145,12 @@ abstract class WavePage extends Screen {
     private Tool tool(String id) {
         for (Tool t : tools) if (t.id.equals(id)) return t;
         throw new IllegalArgumentException(id);
+    }
+
+    /** The position of a button id in this page, or -1. */
+    protected final int toolIndex(String id) {
+        for (int i = 0; i < tools.size(); i++) if (tools.get(i).id.equals(id)) return i;
+        return -1;
     }
 
     /** What the waveform's corner says while a button has the wheel. */
@@ -267,7 +274,7 @@ abstract class WavePage extends Screen {
         int pos = deck.positionMs(), dur = Math.max(1, deck.player().durationMs());
         float barT = top + h - barHeight(ui), waveB = barT - ui.px(STRIP);
         String taken = engaged ? wheelLabel(selected()) : null;
-        wave.draw(c, ui, t, a, pos, deck.prefs.zoom(), 0, top, w, waveB - top, taken != null ? taken : waveLabel(), Ui.ACCENT);
+        wave.draw(c, ui, t, a, pos, deck.prefs.zoom(), 0, top, w, waveB - top, taken != null ? taken : waveLabel(), Ui.ACCENT, true);
         if (taken != null) { // a blue edge all round the waveform, not a side bar
             float e = ui.px(2);
             ui.rect(c, 0, top, w, top + e, Ui.ACCENT);

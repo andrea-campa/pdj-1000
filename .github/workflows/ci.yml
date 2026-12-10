@@ -47,12 +47,14 @@ jobs:
       - name: Checks
         run: app/test/run.sh
 
-      - name: Firmware scripts compile
-        run: python3 -m py_compile firmware/build.py firmware/artwork.py app/tools/make_icon.py
+      - name: API 17 check
+        run: "$ANDROID_HOME/cmdline-tools/latest/bin/lint" --check NewApi --exitcode --sources app/src --classpath app/build/classes --resources app/res app
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: apks
-          path: |
-            app/build/pdj1000.apk
-            helper/build/pdj1000helper.apk
+      - name: Python dependencies
+        run: python3 -m pip install --disable-pip-version-check pillow
+
+      - name: Firmware scripts compile
+        run: python3 -m py_compile firmware/build.py firmware/artwork.py firmware/test_build.py app/tools/make_icon.py
+
+      - name: Firmware safety checks
+        run: python3 firmware/test_build.py

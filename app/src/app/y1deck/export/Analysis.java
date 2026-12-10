@@ -88,7 +88,16 @@ public final class Analysis {
     /** Reads DAT and its EXT sibling. Missing or damaged files give an EMPTY-like result, never an exception. */
     public static Analysis read(File dat) {
         Parsed d = parse(dat), e = parse(sibling(dat, "EXT")), x = parse(sibling(dat, "2EX"));
-        List<Cue> cues = !e.cues.isEmpty() ? e.cues : d.cues;
+        // The EXT normally has every cue, but older or partial exports can leave memory cues
+        // only in the DAT. Add what the EXT is missing instead of choosing one file.
+        List<Cue> cues = new ArrayList<Cue>();
+        if (e.modern) {
+            cues.addAll(e.cues);
+            addMissing(cues, d.cues);
+            addMissing(cues, d.legacy);
+        } else {
+            cues.addAll(d.cues);
+        }
         // only the PCOB lists (.DAT: A–C and memory, .EXT: D–H) say whether a loop is active
         for (Cue c : cues) if (c.loopMs >= 0) c.active = activeIn(d.legacy, c) || activeIn(e.legacy, c);
         Collections.sort(cues);
@@ -97,6 +106,15 @@ public final class Analysis {
         int grid = d.beatMs != null ? d.gridOffset : 0; // the deck keeps grid adjust in the .DAT's grid only
         return new Analysis(ms, grid, bar, cues, e.colour, e.mono != null ? e.mono : d.mono, d.preview != null ? d.preview : e.preview,
                 x.bands, x.bandPreview);
+    }
+
+    /** Adds cues from a second list that have no counterpart at the same slot and time. */
+    private static void addMissing(List<Cue> into, List<Cue> from) {
+        for (Cue c : from) {
+            boolean there = false;
+            for (Cue x : into) if (x.slot == c.slot && x.timeMs == c.timeMs) { there = true; break; }
+            if (!there) into.add(c);
+        }
     }
 
     private static boolean activeIn(List<Cue> legacy, Cue c) {
@@ -154,7 +172,7 @@ public final class Analysis {
 
     private static void beats(ByteBuffer b, int at, int payload, int payloadLen, Parsed out) {
         int n = Math.min(len4be(b, at + FRAME + 8), payloadLen / 8);
-        out.gridOffset = b.getShort(at + BeatGrid.OFFSET_AT);
+        out.gridOffset = (short) u2be(b, at + BeatGrid.OFFSET_AT); // bounds-checked: a truncated PQTZ reads 0, not an exception
         out.beatMs = new int[n];
         out.beatInBar = new byte[n];
         for (int i = 0; i < n; i++) {

@@ -22,7 +22,7 @@ import app.y1deck.ui.Ui;
  * Centre opens Deck. The detail waveform is {@link DetailWave}, shared with the Cues and Grid pages.
  */
 public final class NowPlayingScreen extends Screen {
-    private static final float HEAD = 152, ART = 124, OVER = 64, FLAG = 19;
+    private static final float HEAD = 152, OVER = 64, FLAG = 19;
     private static final float OV_MEM = 8, OV_WAVE = 26, OV_TICK = 5;
     private static final int BLUE = 0xFF2E6BF6;
     private final DetailWave wave;
@@ -67,21 +67,20 @@ public final class NowPlayingScreen extends Screen {
         float headB = top + ui.px(HEAD), overT = top + h - ui.px(OVER);
 
         drawHead(c, ui, t, pos, dur, top, w);
-        wave.draw(c, ui, t, a, pos, DetailWave.PLAYER_ZOOM, 0, headB, w, overT - headB, null, 0);
+        wave.draw(c, ui, t, a, pos, DetailWave.PLAYER_ZOOM, 0, headB, w, overT - headB, null, 0, false);
         ui.rect(c, 0, overT, w, overT + 1, Ui.RULE);
         drawOverview(c, ui, a, pos, dur, overT, w);
     }
 
     /**
-     * Big header, like the artwork panel in rekordbox's player: the cover at 124 px on
-     * the left (ArtCache picks the larger _m file at this size), then title, artist with
-     * the colour dot, and a row of time, BPM and key with My Tags stacked beside them.
+     * Big header, like the artwork panel in rekordbox's player: the cover with an even margin all
+     * round it (ArtCache picks the larger _m file at this size), then title, artist with the colour
+     * dot, and a row of time, BPM and key with My Tags beside them.
      */
     private void drawHead(Canvas c, Ui ui, Track t, int pos, int dur, float top, float w) {
-        float hh = ui.px(HEAD);
+        float hh = ui.px(HEAD), pad = ui.px(10);
         ui.rect(c, 0, top, w, top + hh, Ui.HEAD);
-        ui.rect(c, 0, top + hh - 1, w, top + hh, Ui.RULE);
-        float size = ui.px(ART), x = ui.px(8), y = top + ui.px(14);
+        float size = hh - 2 * pad, x = pad, y = top + pad;
         Bitmap art = deck.artSource.art(t, size);
         if (art != null) {
             src.set(0, 0, art.getWidth(), art.getHeight());
@@ -91,16 +90,10 @@ public final class NowPlayingScreen extends Screen {
             ui.round(c, x, y, x + size, y + size, ui.px(2), 0xFF2A2A2A);
             ui.icon(c, "note", x + size / 2 - ui.px(23), y + size / 2 - ui.px(23), 46, 0xFF5E5E5E);
         }
-        x += size + ui.px(12);
-        float max = w - x - ui.px(16);
-        ui.text(c, t.title, x, top + ui.px(36), ui.fit(t.title, 33, 25, true, max), Ui.FG, true, max, -1);
-        float ax = x;
-        if (t.color > 0) {
-            ui.dot(c, x + ui.px(5), top + ui.px(59), ui.px(6), Ui.TRACK_COLORS[t.color]);
-            ax += ui.px(18);
-        }
-        ui.text(c, t.artist, ax, top + ui.px(67), ui.fit(t.artist, 26, 21, false, max - (ax - x)), Ui.DIM, false, max - (ax - x), -1);
-
+        // after the cover, so the line between the header and the waveform runs its whole width
+        ui.rect(c, 0, top + hh - 1, w, top + hh, Ui.RULE);
+        x += size + ui.px(10);
+        float x0 = x, max = w - x - ui.px(10);
         int notation = deck.prefs.keyNotation();
         if (t != infoFor || notation != infoNotation) {
             infoFor = t;
@@ -108,38 +101,57 @@ public final class NowPlayingScreen extends Screen {
             infoKey = deck.keyLabel(t.key);
             infoBpm = String.format(java.util.Locale.ROOT, "%.1f", t.bpm());
         }
-        float right = x + max, label = top + ui.px(106), value = top + ui.px(138), gap = ui.px(13);
+        float label = top + ui.px(106), value = top + ui.px(138), gap = ui.px(11);
         boolean remain = deck.prefs.timeMode() == Prefs.TIME_REMAINING, ten = dur >= 600_000;
-        ui.text(c, remain ? "REMAIN" : "ELAPSED", x, label, 17, Ui.FAINT, true, 0, -1);
+        float timeW = Math.max(ui.measure("ELAPSED", 17, true), ui.measure(remain ? (ten ? "-00:00.0" : "-0:00.0") : ten ? "00:00.0" : "0:00.0", VALUE, true));
+        float bpmW = Math.max(ui.measure("BPM", 17, true), ui.measure(infoBpm, VALUE, true));
+        float keyW = Math.max(ui.measure("KEY", 17, true), ui.measure(infoKey, VALUE, true));
+        float valueEnd = x0 + timeW + gap + bpmW + gap + keyW + gap;
+        // Three chips stack up to the artist's baseline. Keep the text out of their column then.
+        boolean tallTags = tagList(t).size() >= CHIPS;
+        float titleMax = tallTags ? Math.max(ui.px(30), Math.min(max, valueEnd - ui.px(8) - x0)) : max;
+        ui.text(c, t.title, x0, top + ui.px(36), ui.fit(t.title, 33, 25, true, titleMax), Ui.FG, true, titleMax, -1);
+        float ax = x0;
+        if (t.color > 0) {
+            ui.dot(c, x0 + ui.px(5), top + ui.px(59), ui.px(6), Ui.TRACK_COLORS[t.color]);
+            ax += ui.px(18);
+        }
+        ui.text(c, t.artist, ax, top + ui.px(67), ui.fit(t.artist, 26, 21, false, titleMax - (ax - x0)), Ui.DIM, false, titleMax - (ax - x0), -1);
+
+        ui.text(c, remain ? "REMAIN" : "ELAPSED", x0, label, 17, Ui.FAINT, true, 0, -1);
         int shown = (remain ? dur - pos : pos) / 100, key2 = remain ? -1 - shown : shown;
         if (key2 != timeKey) { timeKey = key2; timeText = remain ? "-" + Ui.time(dur - pos, true) : Ui.time(pos, true); }
-        ui.text(c, timeText, x, value, VALUE, Ui.FG, true, 0, -1);
+        ui.text(c, timeText, x0, value, VALUE, Ui.FG, true, 0, -1);
         // as wide as this track's longest time, so nothing beside it moves while it runs
-        x += Math.max(ui.measure("ELAPSED", 17, true), ui.measure(remain ? (ten ? "-00:00.0" : "-0:00.0") : ten ? "00:00.0" : "0:00.0", VALUE, true)) + gap;
-        ui.text(c, "BPM", x, label, 17, Ui.FAINT, true, 0, -1);
-        ui.text(c, infoBpm, x, value, VALUE, Ui.FG, true, 0, -1);
-        x += Math.max(ui.measure("BPM", 17, true), ui.measure(infoBpm, VALUE, true)) + gap;
-        ui.text(c, "KEY", x, label, 17, Ui.FAINT, true, 0, -1);
-        ui.text(c, infoKey, x, value, VALUE, Ui.FG, true, 0, -1);
-        x += Math.max(ui.measure("KEY", 17, true), ui.measure(infoKey, VALUE, true)) + gap;
-        drawTags(c, ui, t, x, top + ui.px(HEAD - 10), right - x);
+        float vx = x0 + timeW + gap;
+        ui.text(c, "BPM", vx, label, 17, Ui.FAINT, true, 0, -1);
+        ui.text(c, infoBpm, vx, value, VALUE, Ui.FG, true, 0, -1);
+        vx += bpmW + gap;
+        ui.text(c, "KEY", vx, label, 17, Ui.FAINT, true, 0, -1);
+        ui.text(c, infoKey, vx, value, VALUE, Ui.FG, true, 0, -1);
+        drawTags(c, ui, t, valueEnd, top + ui.px(HEAD - 10), w - ui.px(10) - valueEnd);
     }
 
-    private static final float VALUE = 31, CHIP_H = 21, CHIP_PAD = 6, CHIP_GAP = 3, CHIP_TEXT = 17;
+    private static final float VALUE = 31, CHIP_H = 23, CHIP_PAD = 7, CHIP_GAP = 3, CHIP_TEXT = 19;
     private static final int CHIPS = 3;
 
     /**
      * My Tags as grey chips, so they never read as another line of title or artist: stacked up from
      * {@code bottom}, at most three. With more tags, the last one says how many are left.
      */
-    private void drawTags(Canvas c, Ui ui, Track t, float x, float bottom, float max) {
+    private java.util.List<app.y1deck.export.Tag> tagList(Track t) {
         if (t != tagsFor || deck.prefs.hiddenTags() != tagsHidden) { tagsFor = t; tagsHidden = deck.prefs.hiddenTags(); tags = deck.shownTags(t); }
-        int n = tags.size(), shown = n > CHIPS ? CHIPS - 1 : n, rows = Math.min(n, CHIPS);
+        return tags;
+    }
+
+    private void drawTags(Canvas c, Ui ui, Track t, float x, float bottom, float max) {
+        if (max <= 2 * ui.px(CHIP_PAD)) return; // the key columns left no room
+        int n = tagList(t).size(), shown = n > CHIPS ? CHIPS - 1 : n, rows = Math.min(n, CHIPS);
         if (n - shown != moreN) { moreN = n - shown; tagMore = "+" + moreN; }
         float h = ui.px(CHIP_H), y = bottom - rows * h - (rows - 1) * ui.px(CHIP_GAP), pad = ui.px(CHIP_PAD);
         for (int i = 0; i < rows; i++) {
             String name = i < shown ? tags.get(i).name : tagMore;
-            float size = ui.fit(name, CHIP_TEXT, 14, true, max - 2 * pad), tw = Math.min(ui.measure(name, size, true), max - 2 * pad);
+            float size = ui.fit(name, CHIP_TEXT, 15, true, max - 2 * pad), tw = Math.min(ui.measure(name, size, true), max - 2 * pad);
             ui.round(c, x, y, x + tw + 2 * pad, y + h, ui.px(2), 0xFF333333);
             ui.text(c, name, x + pad, ui.baseline(y, h, size), size, Ui.FG, true, max - 2 * pad, -1);
             y += h + ui.px(CHIP_GAP);

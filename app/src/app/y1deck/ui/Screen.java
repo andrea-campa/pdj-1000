@@ -19,6 +19,9 @@ public abstract class Screen {
     /** Called when another screen covers this one or it is closed (stop sounds here). */
     public void onHide() {}
 
+    /** The loaded track changed while this screen was on the stack. */
+    public void trackChanged() {}
+
     /**
      * True when Centre, Prev and Next should act the moment they are pressed, not on release,
      * for screens that time presses (taps, the rhythm game). Holding Centre then does not open
@@ -45,6 +48,9 @@ public abstract class Screen {
 
     /** True when Centre + Prev/Next/wheel should zoom this screen. */
     public boolean zoomable() { return false; }
+
+    /** False on pages that must not open the quick menu, such as the power spinner or a loading screen. */
+    public boolean quickMenu() { return true; }
 
     /** True when the wheel should make no click now (scrubbing or zooming the waveform, as on an iPod). */
     public boolean quietWheel() { return false; }

@@ -30,6 +30,8 @@ public final class MessageScreen extends Screen {
     /** While reading there is nothing to go back to yet, so Menu waits. */
     @Override public boolean press(Button b, boolean longPress) { return kind == LOADING && b == Button.MENU; }
 
+    @Override public boolean quickMenu() { return false; }
+
     @Override public void draw(Canvas c, Ui ui, float top, float w, float h) {
         String heading, body;
         switch (kind) {

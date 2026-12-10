@@ -5,6 +5,9 @@ import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Binder;
@@ -14,7 +17,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 
-import java.util.Arrays;
+import java.security.MessageDigest;
 
 /**
  * What PDJ-1000 may ask for: "menus" makes the wheel work in Android's settings, "clock" sets the
@@ -22,12 +25,13 @@ import java.util.Arrays;
  */
 public final class HelperProvider extends ContentProvider {
     private static final String CLIENT = "app.y1deck";
+    /** SHA-256 of the release certificate of app.y1deck; a package name alone proves nothing. */
+    private static final String CLIENT_CERT = "f8ec3bcf99c1caae5af6c20d66b8d9ab5fc59f970e5d8ce0d95a8b71399ee150";
     private static final int COVER_MS = 400;
 
     @Override public Bundle call(String method, String arg, Bundle extras) {
         Context ctx = getContext();
-        String[] callers = ctx.getPackageManager().getPackagesForUid(Binder.getCallingUid());
-        if (callers == null || !Arrays.asList(callers).contains(CLIENT)) throw new SecurityException("Only for PDJ-1000");
+        if (!isClient(ctx, Binder.getCallingUid())) throw new SecurityException("Only for PDJ-1000");
         Bundle done = new Bundle();
         if ("menus".equals(method)) {
             ctx.startService(new Intent(ctx, WheelService.class));
@@ -36,7 +40,7 @@ public final class HelperProvider extends ContentProvider {
             setClock(ctx, extras);
             done.putBoolean("ok", true);
         } else if ("bt".equals(method)) {
-            done.putBoolean("ok", BtCalls.run(ctx, extras.getString("what"), extras.getString("device")));
+            done.putBoolean("ok", extras != null && BtCalls.run(ctx, extras.getString("what"), extras.getString("device")));
         } else if ("off".equals(method)) {
             // Android's own shutdown, hidden from the SDK: it stops the apps and lets go of the card first
             coverThen(ctx, "Turning off…", () -> ctx.startActivity(new Intent("android.intent.action.ACTION_REQUEST_SHUTDOWN")
@@ -47,6 +51,40 @@ public final class HelperProvider extends ContentProvider {
             done.putBoolean("ok", true);
         }
         return done;
+    }
+
+    /**
+     * The caller must be the app.y1deck package signed with the release certificate. The
+     * package name is not enough: when the real app is not installed another app can take it.
+     */
+    private static boolean isClient(Context ctx, int uid) {
+        PackageManager pm = ctx.getPackageManager();
+        String[] callers = pm.getPackagesForUid(uid);
+        if (callers == null) return false;
+        for (String pkg : callers) {
+            if (!CLIENT.equals(pkg)) continue;
+            try {
+                PackageInfo info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES);
+                if (info.signatures == null) continue;
+                for (Signature s : info.signatures) {
+                    if (CLIENT_CERT.equals(sha256(s.toByteArray()))) return true;
+                }
+            } catch (PackageManager.NameNotFoundException ignored) {
+                // not installed after all
+            }
+        }
+        return false;
+    }
+
+    private static String sha256(byte[] data) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder s = new StringBuilder(d.length * 2);
+            for (byte b : d) s.append(String.format("%02x", b & 255));
+            return s.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return "";
+        }
     }
 
     /**

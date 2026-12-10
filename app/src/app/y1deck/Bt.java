@@ -239,7 +239,7 @@ public final class Bt {
         ask("createBond", d, () -> {
             pairing.remove(d.getAddress());
             changed();
-            failed.run();
+            if (failed != null) failed.run();
         });
         changed();
     }

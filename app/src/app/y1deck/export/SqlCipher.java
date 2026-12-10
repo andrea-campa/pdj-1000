@@ -86,7 +86,12 @@ public final class SqlCipher {
 
     /** Derives the keys for a salt (seconds on the player). */
     public static Keys derive(byte[] salt, String passphrase) throws GeneralSecurityException {
-        byte[] key = pbkdf2(passphrase.getBytes(Charset.forName("UTF-8")), salt, KDF_ROUNDS);
+        return derive(salt, passphrase, KDF_ROUNDS);
+    }
+
+    /** The same with another round count, for an export made by a different SQLCipher version. */
+    public static Keys derive(byte[] salt, String passphrase, int rounds) throws GeneralSecurityException {
+        byte[] key = pbkdf2(passphrase.getBytes(Charset.forName("UTF-8")), salt, rounds);
         byte[] hmacSalt = salt.clone();
         for (int i = 0; i < hmacSalt.length; i++) hmacSalt[i] ^= 0x3a;
         return new Keys(salt, key, pbkdf2(key, hmacSalt, HMAC_KDF_ROUNDS));

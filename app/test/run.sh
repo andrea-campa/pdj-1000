@@ -19,3 +19,4 @@ mkdir -p "$WORK/classes"
 "${JAVAC:-javac}" -nowarn -encoding UTF-8 -cp "$CLASSES" -d "$WORK/classes" "$HERE"/*.java
 
 java -cp "$CLASSES:$WORK/classes" PlaylistCheck "$WORK"
+java -cp "$CLASSES:$WORK/classes" AnalysisCheck "$WORK"

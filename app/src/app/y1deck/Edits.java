@@ -54,13 +54,30 @@ public final class Edits {
         } catch (IOException | JSONException e) {
             root = new JSONObject(); // unreadable edits are dropped rather than blocking the app
         }
+        try {
+            if (root.optInt(SCHEMA, 0) == 0) root.put(SCHEMA, 1);
+        } catch (JSONException ignored) {
+            // an int cannot fail
+        }
     }
 
-    /** Edited tracks, plus tracks added to playlists. */
+    /** Tracks with something to write, plus playlist adds not yet written. */
     public int count() {
+        int n = 0;
+        for (Iterator<String> it = root.keys(); it.hasNext(); ) {
+            String key = it.next();
+            if (PLAYLISTS.equals(key) || SCHEMA.equals(key)) continue;
+            JSONObject e = root.optJSONObject(key);
+            if (e != null && (e.has("rating") || e.has("color") || e.has("comment") || e.has("cues") || e.has("grid")
+                    || e.optInt("newPlays") > 0)) n++;
+        }
         JSONObject pl = root.optJSONObject(PLAYLISTS);
         JSONArray adds = pl == null ? null : pl.optJSONArray("adds");
-        return root.length() - (pl == null ? 0 : 1) + (adds == null ? 0 : adds.length());
+        for (int i = 0; adds != null && i < adds.length(); i++) {
+            JSONObject a = adds.optJSONObject(i);
+            if (a != null && !a.optBoolean("done")) n++;
+        }
+        return n;
     }
 
     // ------------------------------------------------------------------ playlists
@@ -71,6 +88,7 @@ public final class Edits {
     // export.pdb, which the player does not rewrite, until a new export from rekordbox has them.
 
     private static final String PLAYLISTS = "#playlists";
+    private static final String SCHEMA = "#schema";
     /** Playlists made on the player by key, as laid over the library. */
     private final java.util.Map<String, Playlist> made = new java.util.HashMap<String, Playlist>();
 
@@ -116,6 +134,48 @@ public final class Edits {
         return true;
     }
 
+    /**
+     * Takes the track out of the playlist again when the player is the one that added it and the
+     * add is not in the export yet, so this is only undoing an edit of ours. A membership the
+     * export has is rekordbox's to change, and false is returned for it.
+     */
+    public boolean removeFromPlaylist(Playlist p, Track t) {
+        JSONObject pl = root.optJSONObject(PLAYLISTS);
+        JSONArray adds = pl == null ? null : pl.optJSONArray("adds");
+        if (adds == null) return false;
+        String key = key(p);
+        for (int i = 0; i < adds.length(); i++) {
+            JSONObject a = adds.optJSONObject(i);
+            if (a == null || a.optBoolean("done")) continue;
+            if (!key.equals(a.optString("to")) || !t.filePath.equals(a.optString("path"))) continue;
+            JSONArray kept = new JSONArray(); // JSONArray.remove is API 19, and this player is API 17
+            for (int j = 0; j < adds.length(); j++) if (j != i) kept.put(adds.optJSONObject(j));
+            try {
+                pl.put("adds", kept);
+            } catch (JSONException e) {
+                return false;
+            }
+            p.tracks.remove(t);
+            write();
+            return true;
+        }
+        return false;
+    }
+
+    /** True when removeFromPlaylist() can take this track out: the player added it and it is not in the export yet. */
+    public boolean canRemoveFromPlaylist(Playlist p, Track t) {
+        JSONObject pl = root.optJSONObject(PLAYLISTS);
+        JSONArray adds = pl == null ? null : pl.optJSONArray("adds");
+        if (adds == null) return false;
+        String key = key(p);
+        for (int i = 0; i < adds.length(); i++) {
+            JSONObject a = adds.optJSONObject(i);
+            if (a == null || a.optBoolean("done")) continue;
+            if (key.equals(a.optString("to")) && t.filePath.equals(a.optString("path"))) return true;
+        }
+        return false;
+    }
+
     /** A new, empty playlist, first in the top level. */
     public Playlist newPlaylist(Library lib, String name) {
         try {
@@ -134,32 +194,56 @@ public final class Edits {
         }
     }
 
-    /** Lays the playlists made here and the added tracks over a freshly read library. */
+    /**
+     * Lays the playlists made here and the added tracks over a freshly read library. Adds marked
+     * done are dropped: the new export is the truth now, even if rekordbox since removed the
+     * track. A made playlist whose id is no longer in the export was deleted or renamed there.
+     */
     private void applyPlaylists(Library lib) {
         made.clear();
         JSONObject pl = root.optJSONObject(PLAYLISTS);
         if (pl == null) return;
+        boolean changed = false;
         JSONObject m = pl.optJSONObject("made");
         if (m != null) {
+            java.util.List<String> drop = new ArrayList<String>();
             for (Iterator<String> it = m.keys(); it.hasNext(); ) {
                 String key = it.next();
                 JSONObject o = m.optJSONObject(key);
                 if (o == null) continue;
                 String name = o.optString("name");
-                Playlist inExport = o.has("id") ? lib.playlist(o.optInt("id")) : null;
-                if (inExport != null && inExport.name.equals(name)) { made.put(key, inExport); continue; } // a new export has it
+                if (o.has("id")) {
+                    Playlist inExport = lib.playlist(o.optInt("id"));
+                    if (inExport == null) { drop.add(key); changed = true; continue; } // gone in rekordbox
+                    if (!inExport.name.equals(name)) { // renamed in rekordbox
+                        try { o.put("name", inExport.name); } catch (JSONException ignored) { /* string */ }
+                        changed = true;
+                    }
+                    made.put(key, inExport);
+                    continue;
+                }
                 Playlist p = Playlist.made(-1 - made.size(), name);
                 made.put(key, p);
                 lib.addPlaylist(p);
             }
+            for (String key : drop) m.remove(key);
         }
         JSONArray adds = pl.optJSONArray("adds");
+        JSONArray kept = new JSONArray();
         for (int i = 0; adds != null && i < adds.length(); i++) {
             JSONObject a = adds.optJSONObject(i);
             if (a == null) continue;
-            Playlist p = resolve(lib, a.optString("to"));
+            if (a.optBoolean("done")) { changed = true; continue; } // already in the export
+            String to = a.optString("to");
+            if (to.startsWith("n:") && !made.containsKey(to.substring(2))) { changed = true; continue; } // its playlist is gone
+            kept.put(a);
+            Playlist p = resolve(lib, to);
             Track t = lib.trackAt(a.optString("path"));
             if (p != null && t != null && !p.tracks.contains(t)) p.tracks.add(t);
+        }
+        if (changed || adds != null && kept.length() != adds.length()) {
+            try { pl.put("adds", kept); } catch (JSONException ignored) { /* array */ }
+            write();
         }
     }
 
@@ -194,26 +278,39 @@ public final class Edits {
         return c;
     }
 
-    /** After a successful write-back: playlists made here have their export ids, and those adds are done. */
+    /**
+     * After a successful write-back: playlists made here have their export ids, and the adds
+     * that reached the export leave the overlay. The next read of the export has the membership.
+     */
     public void playlistsWritten(WriteBack.PlaylistChanges c) {
         JSONObject pl = root.optJSONObject(PLAYLISTS);
         if (pl == null || c.isEmpty()) return;
+        boolean changed = false;
         try {
             JSONObject m = pl.optJSONObject("made");
             for (WriteBack.NewPlaylist n : c.made) {
                 JSONObject o = m == null ? null : m.optJSONObject(n.key);
-                if (o != null && n.id > 0) o.put("id", n.id);
+                if (o != null && n.id > 0 && o.optLong("id", -1) != n.id) { o.put("id", n.id); changed = true; }
             }
             JSONArray adds = pl.optJSONArray("adds");
-            for (WriteBack.PlaylistAdd w : c.adds) {
-                if (!w.written) continue;
-                String to = w.newKey != null ? "n:" + w.newKey : "e:" + w.exportId;
-                for (int i = 0; adds != null && i < adds.length(); i++) {
+            if (adds != null && !c.adds.isEmpty()) {
+                JSONArray kept = new JSONArray();
+                for (int i = 0; i < adds.length(); i++) {
                     JSONObject a = adds.optJSONObject(i);
-                    if (a != null && !a.optBoolean("done") && to.equals(a.optString("to")) && w.path.equals(a.optString("path"))) { a.put("done", true); break; }
+                    boolean done = false;
+                    if (a != null) {
+                        String to = a.optString("to");
+                        for (WriteBack.PlaylistAdd w : c.adds) {
+                            if (!w.written) continue;
+                            String wto = w.newKey != null ? "n:" + w.newKey : "e:" + w.exportId;
+                            if (wto.equals(to) && w.path.equals(a.optString("path"))) { done = true; break; }
+                        }
+                    }
+                    if (done) changed = true; else kept.put(a);
                 }
+                if (changed) pl.put("adds", kept);
             }
-            write();
+            if (changed) write();
         } catch (JSONException ignored) {
             // values are primitives: cannot fail
         }
@@ -226,16 +323,31 @@ public final class Edits {
     public void apply(Library lib) {
         dropTags();
         applyPlaylists(lib);
+        List<String> emptied = new ArrayList<String>();
+        boolean changed = false;
         for (Iterator<String> it = root.keys(); it.hasNext(); ) {
             String path = it.next();
             Track t = lib.trackAt(path);
             JSONObject e = root.optJSONObject(path);
             if (t == null || e == null) continue;
-            if (e.has("rating")) t.rating = clamp(e.optInt("rating"), 0, 5);
-            if (e.has("color")) t.color = clamp(e.optInt("color"), 0, 8);
-            if (e.has("comment")) t.comment = e.optString("comment");
+            // a stored value the export has anyway is not an edit: it stops counting here
+            if (e.has("rating")) {
+                int v = clamp(e.optInt("rating"), 0, 5);
+                if (v == t.exportRating) { e.remove("rating"); changed = true; } else t.rating = v;
+            }
+            if (e.has("color")) {
+                int v = clamp(e.optInt("color"), 0, 8);
+                if (v == t.exportColor) { e.remove("color"); changed = true; } else t.color = v;
+            }
+            if (e.has("comment")) {
+                String v = e.optString("comment");
+                if (v.equals(t.exportComment)) { e.remove("comment"); changed = true; } else t.comment = v;
+            }
             if (e.has("plays")) t.playCount = Math.max(t.playCount, e.optInt("plays"));
+            if (e.length() == 0) emptied.add(path);
         }
+        for (String path : emptied) root.remove(path);
+        if (changed || !emptied.isEmpty()) write();
     }
 
     /** Removes My Tags edits stored by older versions, and entries left with nothing else. */
@@ -253,15 +365,30 @@ public final class Edits {
         if (changed) write();
     }
 
-    /** Records the track's current rating, colour and comment. */
+    /**
+     * Records what the track has that the export does not, rating, colour and comment. Putting one
+     * back to the export's value drops it, so the pencil goes when nothing differs any more.
+     */
     public void saveTrack(Track t) {
         try {
             JSONObject e = entry(t);
-            e.put("rating", t.rating).put("color", t.color).put("comment", t.comment);
+            keep(e, "rating", t.rating, t.exportRating);
+            keep(e, "color", t.color, t.exportColor);
+            keep(e, "comment", t.comment == null ? "" : t.comment, t.exportComment);
+            if (e.length() == 0) root.remove(t.filePath);
             write();
         } catch (JSONException ignored) {
             // values are primitives and strings: cannot fail
         }
+    }
+
+    /** Stores the value, or drops the key when it is what the export has already. */
+    private static void keep(JSONObject e, String key, int value, int original) throws JSONException {
+        if (value == original) e.remove(key); else e.put(key, value);
+    }
+
+    private static void keep(JSONObject e, String key, String value, String original) throws JSONException {
+        if (value.equals(original)) e.remove(key); else e.put(key, value);
     }
 
     /**
@@ -287,6 +414,8 @@ public final class Edits {
             Track t = lib.trackAt(path);
             JSONObject e = root.optJSONObject(path);
             if (t == null || e == null) continue;
+            if (!e.has("rating") && !e.has("color") && !e.has("comment") && !e.has("cues") && !e.has("grid")
+                    && e.optInt("newPlays") <= 0) continue; // only a play count that is already in the export
             WriteBack.TrackEdit w = new WriteBack.TrackEdit(path);
             if (e.has("rating")) w.rating = t.rating;
             if (e.has("color")) w.color = t.color;
@@ -307,8 +436,9 @@ public final class Edits {
     public void playsWritten(List<WriteBack.TrackEdit> written) {
         boolean changed = false;
         for (WriteBack.TrackEdit w : written) {
+            if (!w.written || w.newPlays <= 0) continue; // not in this export: keep them pending
             JSONObject e = root.optJSONObject(w.path);
-            if (e == null || w.newPlays <= 0) continue;
+            if (e == null) continue;
             try {
                 int left = Math.max(0, e.optInt("newPlays") - w.newPlays);
                 if (left == 0) e.remove("newPlays"); else e.put("newPlays", left);
@@ -318,6 +448,53 @@ public final class Edits {
             }
         }
         if (changed) write();
+    }
+
+    /**
+     * After a successful write-back: the export now has the values that were sent. Remove the
+     * keys that still hold those values, and move the track's baseline to what the export now
+     * has. A value changed on the player during the run stays in the overlay and is written next.
+     */
+    public void written(List<WriteBack.TrackEdit> written, Library lib) {
+        boolean changed = false;
+        for (WriteBack.TrackEdit w : written) {
+            if (!w.written) continue;
+            Track t = lib.trackAt(w.path);
+            JSONObject e = root.optJSONObject(w.path);
+            if (t == null) continue;
+            if (w.rating != null) {
+                t.exportRating = w.rating;
+                if (t.rating == w.rating && e != null) { e.remove("rating"); changed = true; }
+            }
+            if (w.color != null) {
+                t.exportColor = w.color;
+                if (t.color == w.color && e != null) { e.remove("color"); changed = true; }
+            }
+            if (w.comment != null) {
+                t.exportComment = w.comment;
+                if ((t.comment == null ? "" : t.comment).equals(w.comment) && e != null) { e.remove("comment"); changed = true; }
+            }
+            if (w.cues != null && w.cuesSaved && e != null) {
+                List<Cue> stored = cues(t);
+                if (sameCues(stored, w.cues)) { e.remove("cues"); changed = true; }
+            }
+            if (w.grid != null && w.gridSaved && e != null && e.has("grid") && e.optInt("grid") == w.grid) {
+                e.remove("grid");
+                changed = true;
+            }
+            if (e != null && e.length() == 0) { root.remove(w.path); changed = true; }
+        }
+        if (changed) write();
+    }
+
+    private static boolean sameCues(List<Cue> a, List<Cue> b) {
+        if (a == null || b == null || a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            Cue x = a.get(i), y = b.get(i);
+            if (x.slot != y.slot || x.timeMs != y.timeMs || x.loopMs != y.loopMs || x.active != y.active
+                    || x.color != y.color || !x.name.equals(y.name)) return false;
+        }
+        return true;
     }
 
     /** Stored cues for a track, or null to use the analysis file's. */

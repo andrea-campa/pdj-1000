@@ -41,6 +41,7 @@ public final class EqScreen extends Screen {
     }
 
     private Eq e;
+    private final String initial;
     private int sel, param, focus, pick;
     private boolean engaged;
     private long hintAt;
@@ -51,8 +52,12 @@ public final class EqScreen extends Screen {
     private final Path path = new Path();
     private float gradTop = -1, gradBottom = -1;
 
-    public EqScreen(Deck deck) {
+    public EqScreen(Deck deck) { this(deck, null); }
+
+    /** Opens on a particular button id, as holding Centre on an EQ quick menu item does. */
+    public EqScreen(Deck deck, String initial) {
         super(deck);
+        this.initial = initial;
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeJoin(Paint.Join.ROUND);
         line.setColor(Ui.ACCENT);
@@ -62,7 +67,17 @@ public final class EqScreen extends Screen {
 
     @Override public String title() { return "Equalizer"; }
 
-    @Override public void onShow() { e = deck.prefs.eq(); hintAt = SystemClock.uptimeMillis(); }
+    @Override public void onShow() {
+        e = deck.prefs.eq();
+        hintAt = SystemClock.uptimeMillis();
+        if (initial != null) {
+            java.util.List<T> t = tools();
+            for (int i = 0; i < t.size(); i++) if (initial.equals(t.get(i).id)) { sel = i; break; }
+            if (initial.equals("preset") && e.parametric) { // no preset button in parametric mode: go to the mode switch
+                for (int i = 0; i < t.size(); i++) if ("mode".equals(t.get(i).id)) { sel = i; break; }
+            }
+        }
+    }
 
     @Override public void onHide() { engaged = false; }
 

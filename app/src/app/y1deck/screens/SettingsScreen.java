@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Locale;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 
 import app.y1deck.Bt;
 import app.y1deck.Deck;
@@ -24,11 +26,21 @@ public final class SettingsScreen extends ListScreen {
     // The first page has what is changed most (volume, Bluetooth, equalizer) and one row for each page of the rest.
     private static final int TOP = 0, EDITS = 1, DISPLAY = 2, BUTTONS = 3, BATTERY = 4, LIBRARY = 5, PLAYER = 6, BACKUP = 7, QUICK = 8;
     private static final String[] TITLES = { "Settings", "Edits", "Display", "Buttons", "Battery", "Library", "This player", "Backup and reset", "Quick menu" };
-    private final int page;
+    private final int page, initialRow;
 
-    public SettingsScreen(Deck deck) { this(deck, TOP); }
+    public SettingsScreen(Deck deck) { this(deck, TOP, -1); }
 
-    private SettingsScreen(Deck deck, int page) { super(deck); this.page = page; }
+    private SettingsScreen(Deck deck, int page) { this(deck, page, -1); }
+
+    private SettingsScreen(Deck deck, int page, int initialRow) { super(deck); this.page = page; this.initialRow = initialRow; }
+
+    /** The page with Brightness and Screen off after: opened by holding Centre on those quick menu items. */
+    public static SettingsScreen display(Deck deck) { return new SettingsScreen(deck, DISPLAY, 0); }
+
+    /** The same page, with Brightness (0) or Screen off after (1) selected. */
+    public static SettingsScreen display(Deck deck, int row) { return new SettingsScreen(deck, DISPLAY, row); }
+
+    @Override public void onShow() { super.onShow(); if (initialRow >= 0) select(initialRow); }
 
     @Override public String title() { return TITLES[page]; }
 
@@ -207,6 +219,7 @@ public final class SettingsScreen extends ListScreen {
 
     private static final java.text.SimpleDateFormat DAY = new java.text.SimpleDateFormat("d MMM yyyy", Locale.ENGLISH),
             DATE = new java.text.SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH);
+    private final Handler main = new Handler(Looper.getMainLooper());
 
     /** "off" or "restart", see Helper. */
     private void power(String what) {
@@ -245,34 +258,59 @@ public final class SettingsScreen extends ListScreen {
     }
 
     private void backUp() {
-        File f = backupFile();
+        final File f = backupFile();
         if (f == null) return;
-        File part = new File(f.getPath() + ".part");
+        final byte[] data;
         try {
-            try (FileOutputStream out = new FileOutputStream(part)) {
-                out.write(deck.prefs.backup().getBytes("UTF-8"));
-                out.getFD().sync();
-            }
-            if (!part.renameTo(f)) throw new IOException("rename failed");
-            deck.toast("Settings backed up");
+            data = deck.prefs.backup().getBytes("UTF-8");
         } catch (Exception e) {
-            part.delete();
             deck.toast("Settings not backed up");
+            return;
         }
-        refresh();
+        final File part = new File(f.getPath() + ".part");
+        new Thread(() -> {
+            boolean ok = true;
+            try {
+                try (FileOutputStream out = new FileOutputStream(part)) {
+                    out.write(data);
+                    out.getFD().sync();
+                }
+                if (!part.renameTo(f)) throw new IOException("rename failed");
+            } catch (Exception e) {
+                part.delete();
+                ok = false;
+            }
+            final boolean done = ok;
+            main.post(() -> {
+                deck.toast(done ? "Settings backed up" : "Settings not backed up");
+                refresh();
+            });
+        }, "backup").start();
     }
 
     private void restore() {
-        File f = savedBackup();
+        final File f = savedBackup();
         if (f == null) return;
-        try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
-            byte[] b = new byte[(int) Math.min(f.length(), 1 << 20)];
-            in.readFully(b);
-            deck.prefs.restore(new String(b, "UTF-8"));
-            deck.settingsReplaced();
-            deck.toast("Settings restored");
-        } catch (Exception e) {
-            deck.toast("The backup could not be read");
-        }
+        new Thread(() -> {
+            String text = null;
+            try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
+                byte[] b = new byte[(int) Math.min(f.length(), 1 << 20)];
+                in.readFully(b);
+                text = new String(b, "UTF-8");
+            } catch (Exception ignored) {
+                // the toast below is enough
+            }
+            final String data = text;
+            main.post(() -> {
+                if (data == null) { deck.toast("The backup could not be read"); return; }
+                try {
+                    deck.prefs.restore(data);
+                    deck.settingsReplaced();
+                    deck.toast("Settings restored");
+                } catch (Exception e) {
+                    deck.toast("The backup could not be read");
+                }
+            });
+        }, "restore").start();
     }
 }

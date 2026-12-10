@@ -1,6 +1,8 @@
 package app.y1deck.screens;
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.format.DateFormat;
 
 import java.util.ArrayList;
@@ -30,6 +32,7 @@ public final class DateTimeScreen extends ListScreen {
     /** The date and time being edited, and the zone; null when nothing is waiting to be set. */
     private Calendar draft;
     private String zone;
+    private final Handler main = new Handler(Looper.getMainLooper());
 
     public DateTimeScreen(Deck deck) { super(deck); }
 
@@ -54,7 +57,7 @@ public final class DateTimeScreen extends ListScreen {
         rows.add(new Row.Value("Clock", () -> new String[] { "12-hour", "24-hour" }, () -> DateFormat.is24HourFormat(deck.host.context()) ? 1 : 0, v -> {
             Bundle b = new Bundle();
             b.putBoolean("h24", v == 1);
-            send(b);
+            send(b, null);
         }, null));
         rows.add(new Row.Message("This sets the Y1's own clock, for every app. Set the time zone first: changing it moves the time."));
         return rows;
@@ -101,18 +104,23 @@ public final class DateTimeScreen extends ListScreen {
         Bundle b = new Bundle();
         if (zone != null) b.putString("zone", zone);
         if (draft != null) b.putLong("time", draft.getTimeInMillis());
-        if (send(b) && zone != null) TimeZone.setDefault(TimeZone.getTimeZone(zone)); // Android tells the app a moment later
+        String newZone = zone;
+        send(b, newZone); // the helper may have to start, which is not a UI-thread job
         draft = null;
         zone = null;
-        deck.host.clockChanged();
         refresh();
     }
 
-    private boolean send(Bundle b) {
-        boolean ok = Helper.call(deck.host.context(), "clock", b);
-        if (!ok) deck.toast("The clock could not be set");
-        deck.host.clockChanged();
-        return ok;
+    private void send(Bundle b, String zoneAfter) {
+        final android.content.Context ctx = deck.host.context();
+        new Thread(() -> {
+            final boolean ok = Helper.call(ctx, "clock", b);
+            main.post(() -> {
+                if (!ok) deck.toast("The clock could not be set");
+                else if (zoneAfter != null) TimeZone.setDefault(TimeZone.getTimeZone(zoneAfter)); // Android tells the app a moment later
+                deck.host.clockChanged();
+            });
+        }, "clock").start();
     }
 
     @Override public void centre() { super.centre(); finish(); }

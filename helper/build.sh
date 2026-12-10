@@ -15,11 +15,17 @@ done
 for f in platform.pk8 platform.x509.pem; do
     [ -e "$KEY/$f" ] || { echo "Missing $KEY/$f. The README says where to get it."; exit 1; }
 done
+# Android's public test key; the same files CI fetches. A different key would sign a helper
+# that has no system permissions on the Y1.
+SUMS="1ad8ef556870edb70f69a9d3c112544c07de5162ba440d84d33f8bb0c5962875  platform.pk8
+9837de028f460c35cc8d3fa45f14eecce30f6fbfe4b93d399aef1acb80c20d14  platform.x509.pem"
+if command -v sha256sum >/dev/null; then echo "$SUMS" | (cd "$KEY" && sha256sum -c -) >/dev/null 2>&1 || { echo "$KEY does not contain Android's platform test key."; exit 1; };
+else echo "$SUMS" | (cd "$KEY" && shasum -a 256 -c -) >/dev/null 2>&1 || { echo "$KEY does not contain Android's platform test key."; exit 1; }; fi
 
 if [ -d "$OUT" ]; then rm -r "$OUT"; fi
 # A new version number for each build: once the app is built into the firmware, Android keeps an
 # installed update only if its number is higher, and goes back to the built-in copy otherwise.
-VERSION=$(( $(date +%s) / 60 ))
+VERSION=$(date +%s)   # seconds, so two builds in one minute differ
 mkdir -p "$OUT/classes" "$OUT/dex"
 "$BT/aapt2" link -I "$JAR" --manifest "$HERE/AndroidManifest.xml" -o "$OUT/unsigned.apk" --min-sdk-version 17 --target-sdk-version 17 \
     --version-code "$VERSION" --replace-version

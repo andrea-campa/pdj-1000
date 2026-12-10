@@ -143,6 +143,7 @@ public final class Ui {
     }
 
     /** Line icons on a 16x16 grid, drawn at sizeRef. */
+    @SuppressWarnings("fallthrough") // repeat1 has a tick and then the repeat arrows
     public void icon(Canvas c, String name, float x, float y, float sizeRef, int color) {
         float s = px(sizeRef) / 16f;
         stroke.setColor(color);
@@ -205,7 +206,8 @@ public final class Ui {
             case "shuffle": path.moveTo(2, 4.5f); path.lineTo(4.5f, 4.5f); path.lineTo(10, 11.5f); path.lineTo(14, 11.5f);
                 path.moveTo(2, 11.5f); path.lineTo(4.5f, 11.5f); path.lineTo(10, 4.5f); path.lineTo(14, 4.5f);
                 path.moveTo(12, 2.5f); path.lineTo(14, 4.5f); path.lineTo(12, 6.5f); path.moveTo(12, 9.5f); path.lineTo(14, 11.5f); path.lineTo(12, 13.5f); break;
-            case "repeat1": line(8, 6.9f, 8, 9.1f); // and the arrows of "repeat"
+            // fall through: the arrows of repeat
+            case "repeat1": line(8, 6.9f, 8, 9.1f);
             case "repeat": path.moveTo(2, 8); path.lineTo(2, 4.5f); path.lineTo(13, 4.5f); path.moveTo(11, 2.5f); path.lineTo(13, 4.5f); path.lineTo(11, 6.5f);
                 path.moveTo(14, 8); path.lineTo(14, 11.5f); path.lineTo(3, 11.5f); path.moveTo(5, 9.5f); path.lineTo(3, 11.5f); path.lineTo(5, 13.5f); break;
             case "chev": path.moveTo(6, 3); path.lineTo(11, 8); path.lineTo(6, 13); break;

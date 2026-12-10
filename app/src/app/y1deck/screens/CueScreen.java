@@ -5,6 +5,7 @@ import java.util.List;
 
 import app.y1deck.Deck;
 import app.y1deck.export.Cue;
+import app.y1deck.export.Track;
 import app.y1deck.ui.ListScreen;
 import app.y1deck.ui.Row;
 import app.y1deck.ui.Ui;
@@ -15,13 +16,19 @@ import app.y1deck.ui.Ui;
  */
 public final class CueScreen extends ListScreen {
     private final Cue cue;
+    private final Track track;
     private boolean confirmDelete;
     private static final String[] ACTIVE_LABELS = { "Off", "On: loops when reached" };
 
     public CueScreen(Deck deck, Cue cue) {
         super(deck);
         this.cue = cue;
+        this.track = deck.track();
     }
+
+    @Override public void onShow() { if (deck.track() != track) { deck.back(); return; } super.onShow(); }
+
+    @Override public void trackChanged() { if (deck.track() != track) deck.back(); else refresh(); }
 
     @Override public String title() {
         boolean loop = cue.loopMs >= 0;

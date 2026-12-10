@@ -23,12 +23,14 @@ export KS_PASS
 if [ -d "$OUT" ]; then rm -r "$OUT"; fi
 # A new version number for each build: once the app is built into the firmware, Android keeps an
 # installed update only if its number is higher, and goes back to the built-in copy otherwise.
-VERSION=$(( $(date +%s) / 60 ))
-mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
+VERSION=$(date +%s)   # seconds, so two builds in one minute differ; still below the 2.1B limit
+mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$OUT/res"
+cp -R "$HERE/res/." "$OUT/res/"
 
 echo "Icon and resources"
-python3 "$HERE/tools/make_icon.py" "$HERE/res"
-"$BT/aapt2" compile --dir "$HERE/res" -o "$OUT/res.zip"
+# Generate the icons into build/res, never into the tracked source tree.
+python3 "$HERE/tools/make_icon.py" "$OUT/res"
+"$BT/aapt2" compile --dir "$OUT/res" -o "$OUT/res.zip"
 "$BT/aapt2" link -I "$JAR" --manifest "$HERE/AndroidManifest.xml" -o "$OUT/base.apk" "$OUT/res.zip" \
     --java "$OUT/gen" --min-sdk-version 17 --target-sdk-version 17 \
     --version-code "$VERSION" --replace-version
@@ -48,9 +50,12 @@ cp "$OUT/base.apk" "$OUT/unsigned.apk"
 "$BT/zipalign" -p -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 if [ ! -f "$KS" ]; then
     mkdir -p "$(dirname "$KS")"
+    echo "No signing key at $KS; creating a new one. An APK signed with it cannot update an install made with another key, and the helper/firmware certificate pins will need the new key." >&2
+    # no redirect: keytool reports a bad password on stdout, and hiding it made the build fail silently
     keytool -genkeypair -keystore "$KS" -alias y1deck -keyalg RSA -keysize 3072 -validity 10000 \
-        -storepass:env KS_PASS -keypass:env KS_PASS -dname "CN=PDJ-1000" >/dev/null
+        -storepass:env KS_PASS -keypass:env KS_PASS -dname "CN=PDJ-1000"
 fi
+chmod 600 "$KS" 2>/dev/null || true
 "$BT/apksigner" sign --ks "$KS" --ks-key-alias y1deck --ks-pass env:KS_PASS --min-sdk-version 17 \
     --out "$OUT/pdj1000.apk" "$OUT/aligned.apk"
 "$BT/apksigner" verify --min-sdk-version 17 "$OUT/pdj1000.apk"

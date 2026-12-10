@@ -33,9 +33,13 @@ public final class CuePage extends WavePage {
     }
 
     private Cue undo;
+    private Track undoFor;
     private long undoUntil;
 
-    public CuePage(Deck deck) {
+    public CuePage(Deck deck) { this(deck, null); }
+
+    /** Opens on a particular button, as holding Centre on a quick menu cue item does. */
+    public CuePage(Deck deck, String initial) {
         super(deck);
         add(MEM, "MEMORY", null, 0, 96, 2, false);
         add(LOOP, "LOOP", null, 0, 70, 3, false);
@@ -43,6 +47,10 @@ public final class CuePage extends WavePage {
         add(DEL, null, "trash", 0, 52, 5, false);
         for (int s = 0; s < PADS; s++) add("p" + (s + 1), PAD[s], null, 1, 44, 1, false);
         add(Q, "Q", null, 1, 62, 4, true);
+        if (initial != null) {
+            int i = toolIndex(initial);
+            if (i >= 0) sel = i;
+        }
     }
 
     @Override public String title() { return "Cues & Loops"; }
@@ -99,7 +107,11 @@ public final class CuePage extends WavePage {
 
     @Override protected boolean busy() { return undo != null; }
 
-    @Override protected void frame() { if (undo != null && SystemClock.uptimeMillis() > undoUntil) { undo = null; recaption(); } }
+    @Override public void trackChanged() { undo = null; undoFor = null; recaption(); deck.redraw(); }
+
+    @Override protected void frame() {
+        if (undo != null && (SystemClock.uptimeMillis() > undoUntil || deck.track() != undoFor)) { undo = null; undoFor = null; recaption(); }
+    }
 
     @Override protected String label(String id) {
         int s = slot(id);
@@ -191,6 +203,7 @@ public final class CuePage extends WavePage {
 
     /** A set pad jumps to its cue (a loop pad loops); a free one sets a hot cue, or keeps the running loop as a hot loop. */
     private void pad(int slot) {
+        if (!deck.canEditCues()) { deck.toast("Reading the cues, try again in a moment"); return; }
         Cue c = hot(slot);
         if (c != null) {
             player().seek(c.timeMs);
@@ -205,6 +218,7 @@ public final class CuePage extends WavePage {
     }
 
     private void memory() {
+        if (!deck.canEditCues()) { deck.toast("Reading the cues, try again in a moment"); return; }
         if (player().looping()) { deck.saveLoop(); return; }
         int at = Math.max(0, deck.quantized(deck.positionMs()));
         List<Cue> cues = deck.cues();
@@ -216,16 +230,26 @@ public final class CuePage extends WavePage {
     /** Deletes at once; for a few seconds the bin puts it back, in place of asking first. */
     private void delete() {
         if (undo != null) {
+            if (deck.track() != undoFor || !deck.canEditCues()) {
+                undo = null;
+                undoFor = null;
+                deck.toast("That cue was for another track");
+                recaption();
+                return;
+            }
             deck.cues().add(undo);
             undo = null;
+            undoFor = null;
             deck.cuesEdited();
             return;
         }
+        if (!deck.canEditCues()) { deck.toast("Reading the cues, try again in a moment"); return; }
         Cue c = atPlayhead();
         if (c == null) { deck.toast("Move the playhead onto a cue to delete it"); return; }
         deck.cues().remove(c);
         deck.cuesEdited();
         undo = c;
+        undoFor = deck.track();
         undoUntil = SystemClock.uptimeMillis() + UNDO_MS;
     }
 }

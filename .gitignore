@@ -8,6 +8,10 @@ app/signing/
 helper/signing/
 *.keystore
 *.jks
+*.pk8
+*.pem
+*.apk
+*.zip
 
 .DS_Store
 

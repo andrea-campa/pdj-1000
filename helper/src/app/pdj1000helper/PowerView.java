@@ -44,7 +44,9 @@ final class PowerView extends View {
             android.util.Log.w("PDJ1000Helper", "no spinner", refused); // turning off matters more
             return;
         }
-        v.postDelayed(() -> wm.removeView(v), GIVE_UP_MS);
+        v.postDelayed(() -> {
+            try { wm.removeView(v); } catch (RuntimeException gone) { /* already removed */ }
+        }, GIVE_UP_MS);
     }
 
     @Override protected void onDraw(Canvas c) {

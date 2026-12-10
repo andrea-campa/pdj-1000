@@ -86,6 +86,7 @@ public final class WriteBackCheck {
             try { p.waitFor(); } catch (InterruptedException x) { throw new IOException(x); }
             return out;
         }
+        public void commit() {}
         public void close() {}
     }
 }

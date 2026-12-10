@@ -10,7 +10,7 @@ UNUSED="com.android.protips com.android.dreams.basic com.android.dreams.phototab
 # Android may still be starting, so keep asking until it answers (about two minutes at most).
 switch() { # enable|disable package
     n=0
-    while [ $n -lt 40 ]; do
+    while [ $n -lt 15 ]; do
         case "$(pm $1 $2 2>&1)" in
             *"new state: $1d"*) return 0 ;;
         esac
