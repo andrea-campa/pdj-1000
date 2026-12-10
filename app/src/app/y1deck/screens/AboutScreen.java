@@ -23,7 +23,7 @@ import app.y1deck.ui.Row;
 
 /**
  * Settings → About this player: the player, its storage, and CPU, memory and battery right now,
- * read live and refreshed every second while shown. Mock: VIEWS.about (sample numbers there).
+ * read live and refreshed every second while shown.
  */
 public final class AboutScreen extends ListScreen {
     private static final long REFRESH_MS = 1000;

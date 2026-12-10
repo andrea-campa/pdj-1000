@@ -44,18 +44,15 @@ public final class NowPlayingScreen extends Screen {
 
     @Override public String title() { return "Now Playing"; }
 
-    @Override public boolean animating() { return deck.playing(); }
+    @Override public boolean animating() { return deck.playing() || wave.gliding(DetailWave.PLAYER_ZOOM); }
     @Override public long frameMs() { return 33; }
-    @Override public boolean zoomable() { return true; }
     @Override public boolean quietWheel() { return true; }
-
-    @Override public boolean zoom(int dirIn) { return DetailWave.zoom(deck, dirIn); }
 
     @Override public void centre() {
         if (deck.track() != null) deck.push(new DeckScreen(deck));
     }
 
-    /** The wheel scrubs by beats on the beat grid; spinning fast moves by bars. */
+    /** The wheel scrubs by beats on the beat grid; spinning fast moves a bar, then 4 bars, a click. */
     @Override public boolean wheel(int dir) { return DetailWave.scrub(deck, dir); }
 
     @Override public void draw(Canvas c, Ui ui, float top, float w, float h) {
@@ -69,7 +66,7 @@ public final class NowPlayingScreen extends Screen {
         float headB = top + ui.px(HEAD), overT = top + h - ui.px(OVER);
 
         drawHead(c, ui, t, pos, dur, top, w);
-        wave.draw(c, ui, t, a, pos, 0, headB, w, overT - headB, null, 0);
+        wave.draw(c, ui, t, a, pos, DetailWave.PLAYER_ZOOM, 0, headB, w, overT - headB, null, 0);
         ui.rect(c, 0, overT, w, overT + 1, Ui.RULE);
         drawOverview(c, ui, a, pos, dur, overT, w);
     }
@@ -77,8 +74,7 @@ public final class NowPlayingScreen extends Screen {
     /**
      * Big header, like the artwork panel in rekordbox's player: the cover at 124 px on
      * the left (ArtCache picks the larger _m file at this size), then title, artist with
-     * the colour dot, My Tags, and time, BPM and key. Same layout as .np-head in
-     * design/index.html.
+     * the colour dot, My Tags, and time, BPM and key.
      */
     private void drawHead(Canvas c, Ui ui, Track t, int pos, int dur, float top, float w) {
         float hh = ui.px(HEAD);
@@ -137,8 +133,7 @@ public final class NowPlayingScreen extends Screen {
 
     /**
      * How many My Tag chips fit in the width; the rest become "+N", dropping the last
-     * first. Worked out once per track, not every frame. Same rule as fitTags() in
-     * design/index.html.
+     * first. Worked out once per track, not every frame.
      */
     private void layoutTags(Ui ui, Track t, float max) {
         int n = t.tags.size();
@@ -189,6 +184,11 @@ public final class NowPlayingScreen extends Screen {
         if (lo > 0) ui.rect(c, x, mid - lo, x + 1, mid + lo, LOW);
         if (md > 0) ui.rect(c, x, mid - md, x + 1, mid + md, MID);
         if (hi > 0) ui.rect(c, x, mid - hi, x + 1, mid + hi, HIGH);
+    }
+
+    /** True when the column holds any sound: a colour or brightness even where the height is 0. */
+    static boolean lit(Analysis a, int i) {
+        return a.colour != null ? (a.colour[i] & 0xFF80) != 0 : (a.mono[i] & 0xFF) != 0;
     }
 
     static int height(Analysis a, int i) {

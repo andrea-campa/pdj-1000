@@ -12,7 +12,7 @@ import app.y1deck.ui.Ui;
 /**
  * Sets a memory cue or hot cue A–H on the loaded track, at the playhead snapped as Quantize
  * is set (DeckScreen; 1 beat unless changed). The time is taken when the screen opens, so a playing track does not move
- * it while you choose. A hot cue slot already in use is replaced. Mock: VIEWS.addCue.
+ * it while you choose. A hot cue slot already in use is replaced.
  */
 public final class AddCueScreen extends ListScreen {
     private static final int HOT_SLOTS = 8;
@@ -20,7 +20,7 @@ public final class AddCueScreen extends ListScreen {
 
     public AddCueScreen(Deck deck) {
         super(deck);
-        timeMs = Math.max(0, deck.quantized(deck.positionMs())); // design/index.html: quantize
+        timeMs = Math.max(0, deck.quantized(deck.positionMs()));
     }
 
     @Override public String title() { return "Add cue at " + Ui.time(timeMs, true); }

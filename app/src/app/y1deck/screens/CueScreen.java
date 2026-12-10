@@ -36,7 +36,7 @@ public final class CueScreen extends ListScreen {
         }));
         rows.add(new Row.Nav(null, "Name", cue.name.isEmpty() ? "No name" : cue.name, null,
                 () -> deck.push(new TextEntryScreen(deck, "Cue name", cue.name, 24, s -> { cue.name = s; deck.cuesEdited(); }))));
-        if (cue.loopMs >= 0) { // an active loop starts by itself when playing reaches it (design/index.html: cue, Active loop)
+        if (cue.loopMs >= 0) { // an active loop starts by itself when playing reaches it
             rows.add(new Row.Value("Active loop", () -> ACTIVE_LABELS, () -> cue.active ? 1 : 0, i -> { cue.active = i == 1; deck.cuesEdited(); }, null));
         }
         if (cue.hot() && deck.inExport(cue)) {

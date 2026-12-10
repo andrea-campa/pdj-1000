@@ -17,7 +17,7 @@ import app.y1deck.ui.Ui;
  * size, and the bin (deletes the cue at the playhead; for five seconds after, it puts it back).
  * Second row: pads A–H (a set pad jumps to its cue, and a loop pad loops; a free one sets a hot
  * cue at the playhead, quantized, or keeps the running loop as a hot loop) and Q, which takes the
- * wheel to set quantize. Deck, "Cues & Loops". Mock: CUE_PAGE.
+ * wheel to set quantize. Deck, "Cues & Loops".
  */
 public final class CuePage extends WavePage {
     private static final String MEM = "mem", LOOP = "loop", SIZE = "size", DEL = "del", Q = "q";
@@ -47,7 +47,7 @@ public final class CuePage extends WavePage {
 
     @Override public String title() { return "Cues & Loops"; }
 
-    /** "1/8 beat" → "1/8", "4 beats" → "4". Mock: short. */
+    /** "1/8 beat" → "1/8", "4 beats" → "4". */
     private static String shortLabel(String label) { return label.replace(" beats", "").replace(" beat", ""); }
 
     /** The hot cue slot of a pad (1 = A), or 0 for another button. */
@@ -60,7 +60,7 @@ public final class CuePage extends WavePage {
 
     private PlayerService player() { return deck.player(); }
 
-    /** The cue at the playhead (within 50 ms), memory before hot; null when none. Mock: cueAtPlayhead. */
+    /** The cue at the playhead (within 50 ms), memory before hot; null when none. */
     private Cue atPlayhead() {
         int pos = deck.positionMs();
         Cue found = null;
@@ -71,20 +71,20 @@ public final class CuePage extends WavePage {
         return found;
     }
 
-    /** Mock: cueName. */
+    /** */
     static String name(Cue c) {
         boolean loop = c.loopMs >= 0;
         String n = !c.hot() ? (loop ? "Memory loop" : "Memory cue") : "Hot " + (loop ? "loop " : "cue ") + c.letter() + (c.name.isEmpty() ? "" : " · " + c.name);
         return c.active ? n + " (active)" : n;
     }
 
-    /** "memory cue", "B" or "B∞": the next cue in the caption. Mock: cueShort. */
+    /** "memory cue", "B" or "B∞": the next cue in the caption. */
     private static String shortName(Cue c) {
         if (!c.hot()) return c.loopMs >= 0 ? "memory loop" : "memory cue";
         return c.loopMs >= 0 ? c.letter() + "∞" : c.letter();
     }
 
-    /** "3 beats", "8 bars". Mock: distance. */
+    /** "3 beats", "8 bars". */
     private static String distance(double beats) {
         long b = Math.round(beats);
         return b < 8 ? b + (b == 1 ? " beat" : " beats") : Math.round(b / 4.0) + " bars";
@@ -189,7 +189,7 @@ public final class CuePage extends WavePage {
         return true;
     }
 
-    /** A set pad jumps to its cue (a loop pad loops); a free one sets a hot cue, or keeps the running loop as a hot loop. Mock: CUE_PAGE.run. */
+    /** A set pad jumps to its cue (a loop pad loops); a free one sets a hot cue, or keeps the running loop as a hot loop. */
     private void pad(int slot) {
         Cue c = hot(slot);
         if (c != null) {
@@ -213,7 +213,7 @@ public final class CuePage extends WavePage {
         deck.cuesEdited();
     }
 
-    /** Deletes at once; for a few seconds the bin puts it back, in place of asking first. Mock: CUE_PAGE.run, del. */
+    /** Deletes at once; for a few seconds the bin puts it back, in place of asking first. */
     private void delete() {
         if (undo != null) {
             deck.cues().add(undo);

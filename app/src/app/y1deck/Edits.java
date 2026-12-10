@@ -173,7 +173,7 @@ public final class Edits {
         return out;
     }
 
-    /** Grid adjust set on the player, in ms, or null to use the analysis file's (design/index.html: tr.grid). */
+    /** Grid adjust set on the player, in ms, or null to use the analysis file's. */
     public Integer grid(Track t) {
         JSONObject e = root.optJSONObject(t.filePath);
         return e == null || !e.has("grid") ? null : e.optInt("grid");

@@ -7,9 +7,6 @@ import android.media.AudioTrack;
 /**
  * The wheel click sounds, each made once from a formula (no sound files) and replayed
  * from memory.
- *
- * The web mock (design/index.html, CLICK_SOUNDS and clickSamples) has the same table
- * and the same formula. Change both together.
  */
 public final class ClickSound {
     static final int RATE = 44100;
@@ -83,7 +80,7 @@ public final class ClickSound {
             phase += 2 * Math.PI * (r[2] + (r[1] - r[2]) * Math.exp(-t / r[3])) / RATE;
             double body = Math.sin(phase) * Math.exp(-t / r[4]);
             double knock = r[6] * Math.sin(2 * Math.PI * r[5] * t) * Math.exp(-t / r[7]);
-            seed = seed * 1103515245 + 12345;                       // same LCG as the mock
+            seed = seed * 1103515245 + 12345;
             double noise = ((seed >>> 16) & 0x7FFF) / 16383.5 - 1;
             low += r[10] * (noise - low);                            // one-pole low-pass
             double tap = r[8] * low * Math.exp(-t / r[9]);

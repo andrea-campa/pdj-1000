@@ -7,7 +7,7 @@ import app.y1deck.Deck;
 import app.y1deck.ui.ListScreen;
 import app.y1deck.ui.Row;
 
-/** The Tools menu, or the Games menu. Same rows as VIEWS.tools and VIEWS.games in design/index.html. */
+/** The Tools menu, or the Games menu. */
 public final class ToolsScreen extends ListScreen {
     private final boolean games;
 

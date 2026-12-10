@@ -9,9 +9,9 @@ import app.y1deck.export.Track;
 import app.y1deck.ui.ListScreen;
 import app.y1deck.ui.Row;
 
-/** The pitch that turns one tempo into another. Same rows and numbers as VIEWS.pitch in design/index.html. */
+/** The pitch that turns one tempo into another. */
 public final class PitchScreen extends ListScreen {
-    /** 60 to 200 BPM in halves (mock: PITCH_BPMS). */
+    /** 60 to 200 BPM in halves. */
     private static final String[] LABELS = new String[281];
     static { for (int i = 0; i < LABELS.length; i++) LABELS[i] = ToolDraw.one(bpmAt(i)) + " BPM"; }
     private static float bpmAt(int i) { return 60 + i * 0.5f; }

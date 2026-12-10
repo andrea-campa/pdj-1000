@@ -31,11 +31,11 @@ import app.y1deck.ui.Ui;
  * wheel if it had it. Held, they change track. Centre held with Prev/Next or the wheel still zooms.
  *
  * The caption explains a button for a moment after it is picked or takes the wheel, then says
- * what is going on. Mock: wavePage(), renderPage(), drawPage(), drawStrip().
+ * what is going on.
  */
 abstract class WavePage extends Screen {
     private static final float BTN_H = 46, GAP = 4, ROW_GAP = 6, GROUP_GAP = 12, CAPTION = 26, RADIUS = 3, STRIP = 24, ICON = 22;
-    /** How long the caption explains a button (design/index.html: HINT_MS). */
+    /** How long the caption explains a button. */
     private static final long HINT_MS = 2500;
     static final String JOG = "jog", ZOOM = "zoom";
 
@@ -89,7 +89,7 @@ abstract class WavePage extends Screen {
     /** Centre on a button that does not take the wheel. */
     protected abstract void run(String id);
 
-    /** What the playhead and zoom buttons do; the page's own caption for the others. Mock: toolCaption. */
+    /** What the playhead and zoom buttons do; the page's own caption for the others. */
     private String toolCaption(String id) {
         if (id.equals(JOG)) return engaged ? "Turn to move the playhead" + (fine() ? " in fine steps" : " by beats") + " · Centre when done" : "Centre or Prev, then turn the wheel to move the playhead";
         if (id.equals(ZOOM)) {
@@ -146,7 +146,7 @@ abstract class WavePage extends Screen {
         throw new IllegalArgumentException(id);
     }
 
-    /** What the waveform's corner says while a button has the wheel (design/index.html: WHEEL_NAME). */
+    /** What the waveform's corner says while a button has the wheel. */
     private static String wheelLabel(String id) {
         switch (id) {
             case JOG: return "WHEEL: PLAYHEAD";
@@ -160,7 +160,7 @@ abstract class WavePage extends Screen {
 
     private boolean hinting() { return SystemClock.uptimeMillis() - hintAt < HINT_MS; }
 
-    @Override public boolean animating() { return deck.playing() || hinting() || busy(); }
+    @Override public boolean animating() { return deck.playing() || hinting() || busy() || wave.gliding(deck.prefs.zoom()); }
     @Override public long frameMs() { return 33; }
     @Override public boolean zoomable() { return true; }
     @Override public boolean zoom(int dirIn) { return DetailWave.zoom(deck, dirIn); }
@@ -235,7 +235,7 @@ abstract class WavePage extends Screen {
     /**
      * Prev and Next: select the playhead or zoom button with the wheel already taken. The same one
      * again gives the wheel back and selects the button picked before the first Prev or Next, which
-     * takes the wheel again if it had it then (GRID closes in to 1 beat again). Mock: takeTool.
+     * takes the wheel again if it had it then (GRID closes in to 1 beat again).
      */
     private void take(String id) {
         if (engaged && selected().equals(id)) {
@@ -267,7 +267,7 @@ abstract class WavePage extends Screen {
         int pos = deck.positionMs(), dur = Math.max(1, deck.player().durationMs());
         float barT = top + h - barHeight(ui), waveB = barT - ui.px(STRIP);
         String taken = engaged ? wheelLabel(selected()) : null;
-        wave.draw(c, ui, t, a, pos, 0, top, w, waveB - top, taken != null ? taken : waveLabel(), Ui.ACCENT);
+        wave.draw(c, ui, t, a, pos, deck.prefs.zoom(), 0, top, w, waveB - top, taken != null ? taken : waveLabel(), Ui.ACCENT);
         if (taken != null) { // a blue edge all round the waveform, not a side bar
             float e = ui.px(2);
             ui.rect(c, 0, top, w, top + e, Ui.ACCENT);
@@ -290,7 +290,7 @@ abstract class WavePage extends Screen {
         ui.text(c, capText, ui.px(12), base, 15, engaged && hint ? Ui.ACCENT : Ui.DIM, false, w - tw - ui.px(36), -1);
     }
 
-    /** The whole track: played part grey, the part the waveform shows lighter, cues, loop, playhead. Mock: drawStrip. */
+    /** The whole track: played part grey, the part the waveform shows lighter, cues, loop, playhead. */
     private void drawStrip(Canvas c, Ui ui, Analysis a, int pos, int dur, float top, float w) {
         float h = ui.px(STRIP), left = ui.px(10), sw = w - 2 * left, wy = top + ui.px(3), wh = h - ui.px(6);
         ui.rect(c, 0, top, w, top + h, Ui.WAVE_BG);
@@ -352,7 +352,7 @@ abstract class WavePage extends Screen {
 
     /**
      * One page button: grey, or a fill; a ring all round when selected (blue while it has the wheel), never a side bar;
-     * a free pad is an outline. Shared with the Equalizer screen. Mock: drawPage's .pb buttons.
+     * a free pad is an outline. Shared with the Equalizer screen.
      */
     static void button(Canvas c, Ui ui, float x, float y, float bw, String label, String ic, boolean isSel, boolean eng, int f, boolean off, boolean isFree) {
         float bh = ui.px(BTN_H), r = ui.px(RADIUS);

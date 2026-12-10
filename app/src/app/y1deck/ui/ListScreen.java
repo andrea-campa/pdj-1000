@@ -22,7 +22,7 @@ public abstract class ListScreen extends Screen {
     private float scroll, target;
 
     /** Lists with at least this many grouped rows jump a group at a time when the wheel spins fast. */
-    private static final int JUMP_MIN = 12; // design/index.html: JUMP_MIN
+    private static final int JUMP_MIN = 12;
     private static final long JUMP_SHOW_MS = 700;
     private int grouped;
     private String jumpLabel;
@@ -78,13 +78,13 @@ public abstract class ListScreen extends Screen {
 
     /**
      * The group a row belongs to for fast jumps (the title's first letter, a BPM, a key), or null
-     * when the row is in none. Rows of one group must be next to each other. Mock: VIEWS.tracklist.group.
+     * when the row is in none. Rows of one group must be next to each other.
      */
     protected String group(Row row) { return null; }
 
     /**
      * A fast spin moves to the first row of the next group, or back to the start of this group
-     * and then the one before, and shows the group in a large label (design/index.html: jumpGroup).
+     * and then the one before, and shows the group in a large label.
      */
     private boolean jump(int dir, String g) {
         int to = sel;
@@ -176,7 +176,7 @@ public abstract class ListScreen extends Screen {
     /**
      * Keeps the selected row clear of the edges. The first selectable row scrolls fully to the top
      * and the last fully to the bottom, so notes above or below them are never left cut off at an
-     * edge where the wheel cannot reach them (design/index.html: updateSel).
+     * edge where the wheel cannot reach them.
      */
     private float scrollTarget(Ui ui, float height, float total) {
         float t = target;

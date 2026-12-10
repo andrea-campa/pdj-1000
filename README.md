@@ -13,29 +13,21 @@ player are kept in an overlay file; the export itself is never written.
 | `app/` | The Android app (Java 8 language level, API 17, no Gradle) |
 | `app/src/app/y1deck/export/` | rekordbox export readers (`export.pdb`, `exportExt.pdb`, ANLZ). Plain Java, runs on the Mac too |
 | `app/test/ParserCheck.java` | Checks the readers against a real export on the Mac |
-| `design/index.html` | The interactive web mock of the whole interface |
 
-## The web mock and the app stay in step
+## Testing on the player
 
-`design/index.html` is the design, and the app follows it. **Every change to the
-interface goes into both, in the same commit**: screens, rows, wording, settings,
-button behaviour, colours, waveform drawing and the wheel click. Anything the mock
-can't show (button setup, real files) still gets its row or a note there, so the
-mock lists everything the app has.
-
-Code that has to match exactly is computed from the same numbers on both sides and
-says so in a comment. For example, the wheel-click sound is `ClickSound.samples()` in
-the app and `clickSamples()` in the mock.
-
-Open the mock:
+There is no web mock: interface changes are checked on the Y1 itself over adb.
 
 ```bash
-python3 -m http.server 8765 --directory design
+cd app && ./build.sh && adb install -r build/y1deck.apk
 ```
 
-Then go to <http://localhost:8765>. Click the player once, then use ↑ ↓ for the
-wheel, Enter for Centre, Esc for Menu, ← → for Prev and Next, and Space for
-Play/Pause.
+The wheel is `adb shell input keyevent KEYCODE_DPAD_DOWN` (or `UP`), Centre is
+`KEYCODE_DPAD_CENTER` and Menu is `KEYCODE_BACK`. For a screenshot:
+
+```bash
+adb shell screencap -p /data/local/tmp/s.png && adb pull /data/local/tmp/s.png
+```
 
 ## Build
 

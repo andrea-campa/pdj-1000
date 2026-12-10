@@ -22,7 +22,7 @@ public final class HomeScreen extends ListScreen {
             if (deck.track() == null) deck.toast("Pick a track to play");
             else deck.push(new NowPlayingScreen(deck));
         }));
-        // most used first: the player, then ways to find a track, then setup and extras (design/index.html: home, same order)
+        // most used first: the player, then ways to find a track, then setup and extras
         if (lib == null) {
             rows.add(new Row.Message("No rekordbox export loaded yet."));
         } else {
@@ -42,6 +42,7 @@ public final class HomeScreen extends ListScreen {
                 rows.add(new Row.Nav("tag", "My Tags", null, on > 0 ? on + " on" : null, () -> deck.push(new TagFilterScreen(deck))));
             }
         }
+        rows.add(new Row.Nav("bt", "Bluetooth", app.y1deck.Bt.get(deck.host.context()).summary(), null, () -> deck.push(new BluetoothScreen(deck))));
         rows.add(new Row.Nav("gear", "Settings", null, null, () -> deck.push(new SettingsScreen(deck))));
         rows.add(new Row.Nav("tools", "Tools", null, null, () -> deck.push(new app.y1deck.tools.ToolsScreen(deck, false))));
         rows.add(new Row.Nav("games", "Games", null, null, () -> deck.push(new app.y1deck.tools.ToolsScreen(deck, true))));

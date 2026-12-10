@@ -16,7 +16,7 @@ import app.y1deck.ui.Row;
 /**
  * Browse the collection by artist, album, genre or key, as a CDJ's browser does, and History.
  * With a category it lists that category's names, each opening its tracks; spinning fast
- * jumps by first letter. Mock: VIEWS.browse.
+ * jumps by first letter.
  */
 public final class BrowseScreen extends ListScreen {
     public static final int MENU = -1, ARTIST = 0, ALBUM = 1, GENRE = 2, KEY = 3;

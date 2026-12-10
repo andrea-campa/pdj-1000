@@ -18,7 +18,7 @@ import app.y1deck.ui.Ui;
  * fast) and zooms to 1 beat meanwhile; the half-beat buttons move it 30000 / BPM ms, as the RX3's
  * touch back and forward do; RESET goes back to rekordbox's grid. rekordbox's tempo, ×2, ½ and
  * tap are left out: a deck cannot write them, so Update Collection would not import them.
- * Deck, "Beat Grid". Mock: GRID_PAGE.
+ * Deck, "Beat Grid".
  */
 public final class GridPage extends WavePage {
     private static final String SET = "set", CLICK = "click", MOVE = "move", EARLIER = "earlier", LATER = "later", RESET = "reset";
@@ -116,7 +116,7 @@ public final class GridPage extends WavePage {
     /**
      * Moves the grid so that its nearest beat, or its nearest bar line, sits on the playhead: still
      * only the grid offset, which a deck saves. False when that is further than a deck can move it.
-     * Mock: gridHere.
+     *
      */
     private boolean gridHere(boolean bar) {
         Analysis a = deck.analysis();
@@ -158,7 +158,7 @@ public final class GridPage extends WavePage {
 
     /**
      * Hands the beats of the next 150 ms to the sound thread, each at the frame it should be heard:
-     * the frame heard now plus the time to the beat. Mock: gridClicks.
+     * the frame heard now plus the time to the beat.
      */
     @Override protected void frame() {
         if (!clicks) return;

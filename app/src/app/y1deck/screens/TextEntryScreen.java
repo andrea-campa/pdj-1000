@@ -21,7 +21,7 @@ import app.y1deck.ui.Ui;
  * A search ({@link #search}) hands the text on instead, and the saver puts its result screen in
  * this one's place. Search ignores case, so its wheel has capitals only; and like a car satnav it
  * skips characters that would leave no track or album matching, and counts the matching tracks as
- * you type. Mock: renderText(), drawText(), textAlive().
+ * you type.
  */
 public final class TextEntryScreen extends Screen {
     public interface Saver { void save(String text); }
@@ -29,7 +29,7 @@ public final class TextEntryScreen extends Screen {
     private static final String SYMBOLS = ".,-!?'&()/:#";
     private static final String[] CHARS = chars(false), SEARCH_CHARS = chars(true);
 
-    /** Done, ⌫ and Space, then (outside search) a–z, then A–Z, 0–9 and the symbols. Mock: textChars. */
+    /** Done, ⌫ and Space, then (outside search) a–z, then A–Z, 0–9 and the symbols. */
     private static String[] chars(boolean search) {
         String set = (search ? "" : "abcdefghijklmnopqrstuvwxyz") + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" + SYMBOLS;
         String[] out = new String[set.length() + 3];
@@ -68,7 +68,7 @@ public final class TextEntryScreen extends Screen {
         this(deck, title, initial, max, saver, false);
     }
 
-    /** Text for a search: Done passes it to {@code then}, which replaces this screen (deck.replaceTop). Mock: v.opens. */
+    /** Text for a search: Done passes it to {@code then}, which replaces this screen (deck.replaceTop). */
     public static TextEntryScreen search(Deck deck, String initial, Saver then) {
         return new TextEntryScreen(deck, "Search", initial, 40, then, true);
     }
@@ -111,7 +111,7 @@ public final class TextEntryScreen extends Screen {
     /**
      * Search: works out which next characters leave some track or album matching (as SearchScreen
      * matches) and how many tracks match now. One pass over the library per edit, not per turn.
-     * Mock: textAlive.
+     *
      */
     private void refresh() {
         if (!search) return;

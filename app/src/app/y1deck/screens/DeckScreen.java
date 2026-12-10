@@ -10,7 +10,7 @@ import app.y1deck.ui.Row;
 
 /**
  * Centre on Now Playing opens this menu for the loaded track: Cues & Loops, Beat Grid and Track
- * Info. Menu on one of those pages comes back here. Mock: VIEWS.deck.
+ * Info. Menu on one of those pages comes back here.
  */
 public final class DeckScreen extends ListScreen {
     public DeckScreen(Deck deck) { super(deck); }
@@ -33,6 +33,6 @@ public final class DeckScreen extends ListScreen {
         return rows;
     }
 
-    /** "+12 ms", "−8 ms" or "0 ms". Mock: gridLabel. */
+    /** "+12 ms", "−8 ms" or "0 ms". */
     static String gridLabel(int ms) { return (ms > 0 ? "+" : ms < 0 ? "−" : "") + Math.abs(ms) + " ms"; }
 }

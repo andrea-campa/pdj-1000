@@ -11,7 +11,7 @@ import static app.y1deck.export.Bytes.len4be;
  * big-endian, at byte 0x12 of the PQTZ (beat grid) section of ANLZ0000.DAT. The beat times
  * themselves are left alone. The XDJ-RX3 saves its grid adjust there too. A fresh rekordbox
  * export has 0 there (header 00000000 0008 0000 count).
- * Mock: gridOffset in design/index.html.
+ *
  */
 public final class BeatGrid {
     private BeatGrid() {}
@@ -21,7 +21,7 @@ public final class BeatGrid {
     /**
      * The largest offset the deck allows either way: one bar plus 100 ms at the track's tempo, as
      * GridAdjust (0x133744) clamps it: 4 × 60000 / BPM + 100, 3528 below 70 BPM, 700 above 400
-     * BPM, 1944 without a tempo. Mock: gridLimit.
+     * BPM, 1944 without a tempo.
      */
     public static int limit(float bpm) {
         if (bpm <= 0) return 1944;

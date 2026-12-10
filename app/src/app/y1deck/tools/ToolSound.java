@@ -16,8 +16,6 @@ import app.y1deck.ClickSound;
  * mixed into one streaming AudioTrack, so they keep time with each other. Started by a
  * tool when it opens and stopped when it closes.
  *
- * The mock does the same with Web Audio (design/index.html: startPulse, schedulePulses,
- * pulseAt, kickSamples).
  */
 public final class ToolSound implements Runnable {
     public static final int RATE = 44100;
@@ -187,7 +185,7 @@ public final class ToolSound implements Runnable {
     /** The wheel click sounds (ClickSound), for the metronome. */
     public static float[] click(int which) { return ClickSound.samples(which); }
 
-    /** A kick: a sine falling from base+100 Hz to base. Same formula as kickSamples() in the mock. */
+    /** A kick: a sine falling from base+100 Hz to base. */
     public static float[] kick(double base) {
         int n = (int) Math.round(RATE * 0.22);
         float[] out = new float[n];

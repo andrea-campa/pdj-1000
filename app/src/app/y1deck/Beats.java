@@ -6,8 +6,7 @@ import app.y1deck.export.Analysis;
  * Positions in beats on a track's beat grid, for quantize, beat jump and loops, with the sizes
  * the XDJ-RX3 offers. Times between beats are in proportion to the beat they fall
  * in; before the first and after the last beat the edge beats' length carries on. Without a
- * grid the tempo stands in (120 BPM without one). design/index.html: toBeats, fromBeats,
- * quantize, and the same tables.
+ * grid the tempo stands in (120 BPM without one).
  */
 public final class Beats {
     private Beats() {}

@@ -19,7 +19,7 @@ public final class SettingsScreen extends ListScreen {
         Prefs p = deck.prefs;
         Library lib = deck.library();
         List<Row> rows = new ArrayList<>();
-        // most used first: sound, saving edits, the screen, buttons, the library, about (design/index.html: settings, same order)
+        // most used first: sound, saving edits, the screen, buttons, the library, about
         rows.add(new Row.Section("Playback"));
         int maxVol = Math.max(1, deck.host.maxVolume());
         String[] vol = new String[maxVol + 1];
@@ -27,6 +27,7 @@ public final class SettingsScreen extends ListScreen {
         rows.add(new Row.Value("Volume", () -> vol, deck.host::volume, deck.host::volume, null));
         rows.add(new Row.Message("Or hold Play/Pause and turn the wheel, on any screen. The Y1 has no volume buttons."));
         Eq eq = p.eq();
+        rows.add(new Row.Nav(null, "Bluetooth", app.y1deck.Bt.get(deck.host.context()).summary(), null, () -> deck.push(new BluetoothScreen(deck))));
         rows.add(new Row.Nav(null, "Equalizer", !eq.on ? "Off" : eq.parametric ? "Parametric" : Eq.PRESET_NAMES[eq.preset], null, () -> deck.push(new EqScreen(deck))));
         rows.add(new Row.Value("Repeat", () -> Prefs.REPEAT_LABELS, p::repeat, v -> { p.repeat(v); if (deck.player() != null) deck.player().setRepeat(v); }, null));
         rows.add(new Row.Value("Start at", () -> Prefs.START_LABELS, p::startAt, p::startAt, null));

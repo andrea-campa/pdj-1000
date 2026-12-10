@@ -8,13 +8,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The equalizer's settings and curves (design/index.html: EQ_BANDS, eqCurve, paraCurve, eqBandGains).
+ * The equalizer's settings and curves.
  *
  * Graphic: five fixed bands, each a bell in octaves, flat beyond the end bands. Parametric: one to
  * seven bands placed freely, each a bell, low shelf or high shelf. The player only has the fixed
  * bands of Android's Equalizer, so a parametric curve is played through five design bands set to the
  * curve at their centres, and each of the device's bands is set to the graphic curve at its own
- * centre frequency. The mock's graph draws that played curve dashed.
+ * centre frequency.
  */
 public final class Eq {
     public static final int[] BANDS = { 60, 230, 910, 3600, 14000 };
@@ -43,7 +43,7 @@ public final class Eq {
     public final int[] custom = new int[BANDS.length];
     public final List<Band> para = new ArrayList<>();
 
-    /** One bell at 1 kHz; add more with + (design/index.html: PARA_DEFAULT). */
+    /** One bell at 1 kHz; add more with +. */
     public void resetPara() {
         para.clear();
         para.add(new Band(1000, 0, 1, BELL));
@@ -94,7 +94,7 @@ public final class Eq {
         return db;
     }
 
-    /** A new band goes in the middle of the widest empty stretch, in octaves (design/index.html: paraAddAt). */
+    /** A new band goes in the middle of the widest empty stretch, in octaves. */
     public int addAt() {
         List<Integer> fs = new ArrayList<>();
         fs.add(20);

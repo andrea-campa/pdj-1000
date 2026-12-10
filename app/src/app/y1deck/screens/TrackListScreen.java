@@ -59,7 +59,7 @@ public final class TrackListScreen extends ListScreen {
         return new TrackListScreen(deck, "Filtered", tracks, "all", "Default", "No tracks match the filter.");
     }
 
-    /** Tracks whose key mixes with the loaded track and whose BPM is within 6% of it, closest BPM first. Mock: mixesWell. */
+    /** Tracks whose key mixes with the loaded track and whose BPM is within 6% of it, closest BPM first. */
     public static TrackListScreen mixes(Deck deck) {
         return new TrackListScreen(deck, "Mixes Well", mixesWell(deck), "mix", "Closest BPM", "Nothing in this export mixes with the loaded track.");
     }
@@ -93,7 +93,7 @@ public final class TrackListScreen extends ListScreen {
 
     /**
      * Fast spins jump by: first letter (title, artist, album), whole BPM, or key, as the list is
-     * sorted; other orders do not jump. Same groups as trackGroup() in design/index.html.
+     * sorted; other orders do not jump.
      */
     @Override protected String group(Row row) {
         if (!(row instanceof Row.TrackItem)) return null;

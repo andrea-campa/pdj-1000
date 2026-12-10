@@ -117,7 +117,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         final boolean saved = IndexCache.matches(index, stamp); // reads only the header
         loading = true;
         if (first && !saved) deck.reset(new MessageScreen(deck, MessageScreen.LOADING, null));
-        else if (!first && !manual) deck.toast("New export found. Reading it."); // a press of Read the export again makes no popup (design/index.html: settings)
+        else if (!first && !manual) deck.toast("New export found. Reading it."); // a press of Read the export again makes no popup
         manual = false;
         new Thread(() -> {
             Library lib = null;
@@ -272,7 +272,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         view.setBlank(on);
     }
 
-    /** Settings, Brightness: set for this window only, so the Y1's other screens keep theirs (design/index.html: applyBrightness). */
+    /** Settings, Brightness: set for this window only, so the Y1's other screens keep theirs. */
     @Override public android.content.Context context() { return this; }
 
     @Override public void brightnessChanged() { if (!blank) setBlank(false); }

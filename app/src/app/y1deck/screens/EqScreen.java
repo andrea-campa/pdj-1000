@@ -24,7 +24,7 @@ import app.y1deck.ui.Ui;
  * Graphic: ON, GRAPHIC, a preset, FLAT; five fixed bands. Parametric: ON, PARAMETRIC, + (add a band),
  * the trash (pick a band, Centre deletes it; pressing again within 5 s brings it back), RESET; one to
  * seven bands, where Centre steps frequency → gain → width → shape and then lets go.
- * Mock: VIEWS.eq, drawEq, eqCaption, eqStatus.
+ *
  */
 public final class EqScreen extends Screen {
     private static final float BTN_H = 46, ROW_GAP = 6, GAP = 4, GROUP_GAP = 12, CAPTION = 26;

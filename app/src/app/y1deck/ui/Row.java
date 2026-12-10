@@ -228,7 +228,7 @@ public abstract class Row {
         }
     }
 
-    /** A label, a bar and its text: storage, CPU and memory on About (design/index.html: meter). Red when {@code low}. */
+    /** A label, a bar and its text: storage, CPU and memory on About. Red when {@code low}. */
     public static final class Meter extends Row {
         private final String label, value;
         private final float used;

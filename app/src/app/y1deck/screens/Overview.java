@@ -10,7 +10,7 @@ import app.y1deck.export.Track;
 /**
  * The whole track as two bitmaps, in colour and in grey for the played part, made once per track
  * and size: Now Playing's overview and the strip under the waveform on the Cues & Loops and Beat
- * Grid pages (design/index.html: overviewBase).
+ * Grid pages.
  */
 final class Overview {
     private static final int BLUE = 0xFF2E6BF6;

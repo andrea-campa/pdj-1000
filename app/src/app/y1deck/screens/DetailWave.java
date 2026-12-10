@@ -17,11 +17,11 @@ import app.y1deck.ui.Ui;
  * The zoomable detail waveform around the playhead: beat grid (faint white beats, red bar lines),
  * cue flags, the active loop, the zoom level and a bar counter. Now Playing, the Cues page and
  * the Grid page draw it; each keeps its own, so the text it keeps between frames stays per screen.
- * Mock: drawDetail.
+ *
  */
 final class DetailWave {
     private static final float FLAG = 13;
-    /** The active loop: a tint over the looped part and lines at its ends (design/index.html: LOOP_COLOR). */
+    /** The active loop: a tint over the looped part and lines at its ends. */
     static final int LOOP = 0xFFF59331, LOOP_TINT = 0x40F59331;
 
     private final Deck deck;
@@ -37,28 +37,77 @@ final class DetailWave {
 
     DetailWave(Deck deck) { this.deck = deck; }
 
+    // Gliding. A seek with the wheel, or a zoom, moves the view over a few frames instead of jumping: half the way
+    // every GLIDE_HALF_MS. Every other jump snaps: cues (Prev/Next, the pads, the cue list), loops going back, a new track. Only the picture glides; time, bar counter and the
+    // zoom label show the new value at once. Playing on moves the view as before, so the playhead never lags.
+    private static final float GLIDE_HALF_MS = 35;
+    /** Jumps further than this (another track, a far cue) do not glide. */
+    private static final int GLIDE_MAX_MS = 20000;
+    /** Smaller differences from where playing would be are the player's own jitter, not a seek. */
+    private static final int GLIDE_MIN_MS = 40;
+    private float glideOff, shownBars = -1;
+    private int glideLast = -1, glideSeen;
+    private long glideAt;
+    /** Counts wheel seeks (scrub, fineScrub): only a jump made by one of these glides. */
+    private static int wheelSeeks;
+
+    /** The position to centre the view on: {@code pos} plus what is left of the last seek's glide. */
+    private int glidePos(int pos) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (glideLast >= 0) {
+            long dt = now - glideAt;
+            int jump = pos - glideLast - (deck.playing() ? (int) dt : 0);
+            boolean wheel = wheelSeeks != glideSeen;
+            if (Math.abs(jump) > GLIDE_MIN_MS) glideOff = wheel ? glideOff - jump : 0; // anything else lands at once
+            glideOff *= (float) Math.pow(0.5, dt / GLIDE_HALF_MS);
+            if (Math.abs(glideOff) < 1 || Math.abs(glideOff) > GLIDE_MAX_MS) glideOff = 0;
+        }
+        glideLast = pos;
+        glideAt = now;
+        glideSeen = wheelSeeks;
+        return pos + Math.round(glideOff);
+    }
+
+    /** The bars across the view, easing towards {@code target} on a log scale so each zoom step feels the same. */
+    private float glideBars(float target, long dt) {
+        if (shownBars <= 0) shownBars = target;
+        double k = Math.pow(0.5, dt / GLIDE_HALF_MS);
+        shownBars = (float) Math.exp(Math.log(target) + (Math.log(shownBars) - Math.log(target)) * k);
+        if (Math.abs(shownBars / target - 1) < 0.01f) shownBars = target;
+        return shownBars;
+    }
+
+    /** True while a seek or zoom is still gliding: the screen needs frames even when paused. */
+    boolean gliding(int zoom) { return glideOff != 0 || shownBars > 0 && shownBars != Prefs.ZOOM_BARS[zoom]; }
+
     /** Zoom shared by every screen with this waveform (Prefs.zoom). Returns false at 1 beat or 32 bars. */
     static boolean zoom(Deck deck, int dirIn) {
         int z = Math.max(0, Math.min(Prefs.ZOOM_BARS.length - 1, deck.prefs.zoom() - dirIn));
         if (z == deck.prefs.zoom()) return false;
         deck.prefs.zoom(z);
+        deck.redraw(); // paused, nothing else redraws the page, and the view stayed on the old zoom
         return true;
     }
 
     /** One wheel step of scrubbing: a beat on the beat grid, a bar spinning fast; half a second a step without a grid. */
+    /** Beats a wheel click scrubs: 1, then 1 bar spinning fast, then 4 bars spinning on. */
+    private static final int[] SCRUB_BEATS = { 1, 4, 16 };
+
     static boolean scrub(Deck deck, int dir) {
         Track t = deck.track();
         if (t == null) return false;
-        int step = deck.accel() > 1 ? 4 : 1, pos = deck.positionMs();
+        int step = SCRUB_BEATS[deck.accel() - 1], pos = deck.positionMs();
         Analysis a = deck.analysis();
         if (a.beatMs.length == 0) {
             int to = Math.max(0, Math.min(deck.player().durationMs() - 50, pos + dir * step * 500));
             if (to == pos) return false;
+            wheelSeeks++;
             deck.player().seek(to);
             return true;
         }
         int i = Math.max(0, Math.min(a.beatMs.length - 1, nearestBeat(a.beatMs, pos) + dir * step));
         if (Math.abs(a.beatMs[i] - pos) < 5) return false; // first or last beat already
+        wheelSeeks++;
         deck.player().seek(a.beatMs[i]); // the bar counter on the waveform shows where it landed
         return true;
     }
@@ -70,12 +119,13 @@ final class DetailWave {
         return Prefs.ZOOM_BARS[deck.prefs.zoom()] * 4 * beat;
     }
 
-    /** Fine steps for the playhead button: a 200th of the waveform, 8 times that spinning fast (design/index.html: fineScrub). */
+    /** Fine steps for the playhead button: a 200th of the waveform, 8 times that spinning fast. */
     static boolean fineScrub(Deck deck, int dir) {
         if (deck.track() == null) return false;
         int pos = deck.positionMs(), step = Math.max(1, Math.round(window(deck) / 200 * (deck.accel() > 1 ? 8 : 1)));
         int to = Math.max(0, Math.min(deck.player().durationMs() - 50, pos + dir * step));
         if (to == pos) return false;
+        wheelSeeks++;
         deck.player().seek(to);
         return true;
     }
@@ -91,7 +141,7 @@ final class DetailWave {
 
     /**
      * "BAR 12.3": the bar and beat the playhead is in, counting downbeats from the grid,
-     * or null without a grid. Same label as barCounter() in design/index.html.
+     * or null without a grid.
      */
     String barCounter(Analysis a, int pos) {
         int[] g = a.beatMs;
@@ -114,16 +164,20 @@ final class DetailWave {
     }
 
     /** Draws the waveform; {@code label}, when not null, takes the bar counter's place bottom left. */
-    void draw(Canvas c, Ui ui, Track t, Analysis a, int pos, float left, float top, float w, float h, String label, int labelColor) {
+    /** Now Playing always shows 2 bars; only Cues & Loops and Beat Grid zoom. */
+    static final int PLAYER_ZOOM = 3;
+
+    /** {@code zoom} indexes Prefs.ZOOM_BARS: PLAYER_ZOOM on Now Playing, the zoom setting on the wave pages. */
+    void draw(Canvas c, Ui ui, Track t, Analysis a, int pos, int zoom, float left, float top, float w, float h, String label, int labelColor) {
         ui.rect(c, left, top, left + w, top + h, Ui.WAVE_BG);
         boolean three = deck.prefs.waveform() == Prefs.WAVE_3BAND && a.bands != null;
         int cols = three ? a.bandColumns() : a.detailColumns();
         float flag = ui.px(15), waveTop = top + flag, mid = waveTop + (h - flag) / 2, half = (h - flag) / 2 - ui.px(3);
         float beat = 60000f / (t.bpm() > 0 ? t.bpm() : 120f);
-        int zoom = deck.prefs.zoom();
-        float bars = Prefs.ZOOM_BARS[zoom];
+        long dt = glideAt == 0 ? 0 : android.os.SystemClock.uptimeMillis() - glideAt;
+        float bars = Prefs.ZOOM_BARS[zoom], shown = glideBars(bars, dt);
         float at = Prefs.PLAYHEAD[deck.prefs.playhead()];
-        float win = bars * 4 * beat, msPerPx = win / w, t0 = pos - win * at;
+        float win = shown * 4 * beat, msPerPx = win / w, t0 = glidePos(pos) - win * at;
         if (cols == 0) {
             if (a != Analysis.EMPTY || deck.analysis() != Analysis.EMPTY) ui.text(c, "No waveform for this track", left + w / 2, mid, 17, Ui.FAINT, false, 0, 0);
         } else {
@@ -139,18 +193,22 @@ final class DetailWave {
                     NowPlayingScreen.bandColumn(c, ui, left + x, mid, half / a.bandsMax, peaks);
                     continue;
                 }
-                int best = -1, bestH = -1;
+                int best = -1, bestH = -1, lit = -1;
                 for (int i = Math.max(0, from); i < Math.min(cols, to); i++) {
                     int hgt = NowPlayingScreen.height(a, i);
                     if (hgt > bestH) { bestH = hgt; best = i; }
+                    if (lit < 0 && NowPlayingScreen.lit(a, i)) lit = i;
                 }
-                if (best < 0 || bestH <= 0) continue;
-                float amp = bestH / 31f * half;
+                if (best < 0) continue;
+                // rekordbox stores quiet stretches with height 0 but a colour; CDJs still draw them as a thin line,
+                // and anything with a height gets at least that much
+                if (bestH <= 0) { if (lit < 0) continue; best = lit; }
+                float amp = Math.max(ui.px(1), bestH / 31f * half);
                 ui.rect(c, left + x, mid - amp, left + x + 1, mid + amp, colour ? NowPlayingScreen.colourOf(a.colour[best]) : NowPlayingScreen.blueOf(a, best));
             }
         }
         // beat grid: faint white on beats, red on downbeats (hidden beats past 8 bars); from 1 bar in,
-        // 2 px lines with ticks top and bottom, as rekordbox marks its grid (design/index.html: drawDetail, close)
+        // 2 px lines with ticks top and bottom, as rekordbox marks its grid
         boolean beats = bars <= 8, close = bars <= 1;
         int[] grid = a.beatMs;
         for (int i = grid.length == 0 ? 0 : Math.max(0, nearestBeat(grid, (int) t0) - 1); i < grid.length && grid[i] <= t0 + win; i++) {

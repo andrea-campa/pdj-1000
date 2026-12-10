@@ -11,7 +11,7 @@ import app.y1deck.ui.Ui;
 
 /**
  * Ear training for beatmatching: deck 1 plays a kick in the left ear, deck 2 a higher one in
- * the right ear, 1–5% off and out of phase. Same rules and score as VIEWS.match in design/index.html.
+ * the right ear, 1–5% off and out of phase.
  */
 public final class BeatmatchScreen extends Screen {
     private static float[] kickLow, kickHigh;
@@ -29,7 +29,7 @@ public final class BeatmatchScreen extends Screen {
     @Override public boolean animating() { return a != null; }
     @Override public long frameMs() { return 33; }
 
-    /** 100, less 40 per BPM off and 1 per 2 ms out of phase (mock: matchScore). */
+    /** 100, less 40 per BPM off and 1 per 2 ms out of phase. */
     static int score(double bpmErr, int ms) { return Math.max(0, (int) Math.round(100 - bpmErr * 40 - Math.abs(ms) / 2.0)); }
     static String grade(int s) { return s >= 90 ? "Locked" : s >= 70 ? "Close" : s >= 40 ? "Drifting" : "Train wreck"; }
 

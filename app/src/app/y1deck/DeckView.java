@@ -93,7 +93,7 @@ final class DeckView extends View {
     private void drawStatus(Canvas c, Screen s, float w, float bar) {
         ui.rect(c, 0, 0, w, bar, Ui.BAR);
         ui.rect(c, 0, bar - 1, w, bar, Ui.RULE);
-        // right to left: clock, battery, play state (design/index.html: renderStatus)
+        // right to left: clock, battery, play state
         float base = ui.baseline(0, bar, 15), x = w - ui.px(10);
         long minute = System.currentTimeMillis() / 60000; // time zones are whole minutes, so minutes turn over together
         if (minute != clockMinute) { // made once a minute, not every frame
@@ -133,7 +133,7 @@ final class DeckView extends View {
         ui.text(c, text, x, ui.baseline(top, bh, 19), 19, Ui.FG, true, maxText, -1);
     }
 
-    /** Hold Play/Pause and turn the wheel: a bar in the middle of the screen (design/index.html: .volbar, showVolume). */
+    /** Hold Play/Pause and turn the wheel: a bar in the middle of the screen. */
     private void drawVolume(Canvas c, float w, float bar, float h) {
         int v = deck.host.volume(), max = Math.max(1, deck.host.maxVolume());
         float bw = ui.px(320), bh = ui.px(72), left = (w - bw) / 2, top = bar + (h - bar - bh) / 2, pad = ui.px(20);

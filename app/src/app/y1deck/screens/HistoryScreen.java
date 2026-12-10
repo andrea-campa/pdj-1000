@@ -19,7 +19,7 @@ import app.y1deck.ui.Row;
  * What was played: on this player, a list for each day, newest first (a track counts once it
  * has played 30 seconds, whether or not Count plays is on); and the histories a CDJ or XDJ left
  * in the export, until rekordbox imports and empties them. Each list opens in play order.
- * Mock: VIEWS.history.
+ *
  */
 public final class HistoryScreen extends ListScreen {
     private List<History> fromExport;

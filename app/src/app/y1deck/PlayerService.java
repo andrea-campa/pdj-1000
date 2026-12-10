@@ -64,6 +64,8 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     private Track track;
     private boolean prepared, playing, wantPlay, seeking, foreground, noisyRegistered;
     private int startAt, pendingSeek = -1;
+    /** The target of the seek the player is working on now; a finished seek only follows up when a newer target is waiting. */
+    private int issuedSeek = -1;
     private int basePos;
     private long baseTime;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -75,7 +77,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     private int repeat = REPEAT_OFF;
     public static final int REPEAT_OFF = 0, REPEAT_LIST = 1, REPEAT_TRACK = 2;
 
-    // The queue and place, kept so a restart picks up where it was (design/index.html: NOTES.nowplaying).
+    // The queue and place, kept so a restart picks up where it was.
     // The queue can be thousands of paths, so it is written only when it changes; the place often.
     private static final long SAVE_PLACE_MS = 10_000;
     private SharedPreferences resumeQueue, resumePlace;
@@ -87,7 +89,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         }
     };
 
-    // Play counting (design/index.html: PLAY_COUNT_MS, settings.plays): a track counts once per
+    // Play counting: a track counts once per
     // load after this much actual playing, wherever in the track and however often paused.
     static final long PLAY_COUNT_MS = 30_000;
     private long playedMs, playingSince;
@@ -107,7 +109,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         }
     };
 
-    // The active loop (design/index.html: state.loop): when the playhead reaches loopOut it goes back
+    // The active loop: when the playhead reaches loopOut it goes back
     // to loopIn. MediaPlayer cannot loop a part of a file, so a timer seeks back just before the end.
     private static final int LOOP_LEAD_MS = 8;
     private int loopIn = -1, loopOut = -1;
@@ -143,7 +145,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         changed();
     }
 
-    // Active loops (design/index.html: frame, armedCheck): a saved loop marked active starts by itself
+    // Active loops: a saved loop marked active starts by itself
     // when playing goes through its start, as on a CDJ. A jump onto it does not start it.
     private Track armedFor;
     private int[] armedIn = new int[0], armedOut = new int[0];
@@ -268,7 +270,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         load(queue.get(at), startMs, true);
     }
 
-    /** Settings, Repeat: what happens at the end of a track (design/index.html: settings.repeat). */
+    /** Settings, Repeat: what happens at the end of a track. */
     public void setRepeat(int r) { repeat = r; }
 
     /** Moves through the queue. Returns false at either end; with Repeat on the whole list it wraps round. */
@@ -336,7 +338,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         if (!prepared) { startAt = target; changed(); return; }
         if (seeking) { pendingSeek = target; return; }
         seeking = true;
-        pendingSeek = target;
+        pendingSeek = issuedSeek = target;
         mp.seekTo(target);
     }
 
@@ -394,15 +396,21 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         prepared = true;
         basePos = startAt;
         baseTime = SystemClock.elapsedRealtime();
-        if (startAt > 0) { seeking = true; pendingSeek = startAt; p.seekTo(startAt); }
+        if (startAt > 0) { seeking = true; pendingSeek = issuedSeek = startAt; p.seekTo(startAt); }
         if (wantPlay && startKnown) startNow(); else changed();
     }
 
     @Override public void onSeekComplete(MediaPlayer p) {
         int next = pendingSeek;
-        basePos = p.getCurrentPosition();
+        // Paused, the position is the one asked for, not where the decoder landed: MP3 seeks land on frames about 26 ms
+        // apart, so at the closest zoom (2 ms a wheel step) each step landed back where it started and the wheel did
+        // nothing. Playing, the player's own position is read as before.
+        basePos = !playing && issuedSeek >= 0 ? issuedSeek : p.getCurrentPosition();
         baseTime = SystemClock.elapsedRealtime();
-        if (next >= 0 && Math.abs(next - basePos) > 30) { p.seekTo(next); pendingSeek = next; return; }
+        // Seek again only for a newer target asked for meanwhile (fast scrubbing). Comparing with where the player
+        // landed instead looped forever: MP3 seeks land on frame positions and the position moves on while playing,
+        // so the same seek was sent again every 60 ms and the music stuttered and never played on.
+        if (next >= 0 && next != issuedSeek) { issuedSeek = next; p.seekTo(next); return; }
         pendingSeek = -1;
         seeking = false;
         armedFrom = basePos;
@@ -540,7 +548,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         }
         prepared = false;
         seeking = false;
-        pendingSeek = -1;
+        pendingSeek = issuedSeek = -1;
     }
 
     private void fail(String message) {

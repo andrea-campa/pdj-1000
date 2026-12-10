@@ -9,8 +9,7 @@ import app.y1deck.ui.Ui;
 
 /**
  * The tools' shared layout: a column of big number, unit and lines centred in the body,
- * an optional head bar and a hint bar at the bottom. Matches .tool, .tool-main,
- * .tool-head and .tool-hint in design/index.html.
+ * an optional head bar and a hint bar at the bottom.
  */
 final class ToolDraw {
     private ToolDraw() {}
@@ -81,7 +80,7 @@ final class ToolDraw {
         ui.draw(c, l, ui.px(24), top + (h - l.getHeight()) / 2);
     }
 
-    /** +1.25 or −1.25 (with a real minus sign), as signed() in the mock. */
+    /** +1.25 or −1.25 (with a real minus sign). */
     static String signed(double x, int decimals) {
         return (x >= 0 ? "+" : "−") + String.format(Locale.ROOT, "%." + decimals + "f", Math.abs(x));
     }

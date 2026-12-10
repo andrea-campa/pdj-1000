@@ -8,7 +8,7 @@ import app.y1deck.export.Track;
 import app.y1deck.ui.Screen;
 import app.y1deck.ui.Ui;
 
-/** A click at any tempo, accent on the first beat of the bar. Same as VIEWS.metro in design/index.html. */
+/** A click at any tempo, accent on the first beat of the bar. */
 public final class MetronomeScreen extends Screen {
     private int bpm;
     private ToolSound.Pulse pulse;

@@ -13,7 +13,7 @@ import app.y1deck.ui.Row;
  * Search results, matched as the XDJ-RX3 matches: the text is split at
  * spaces and every word must be found in the track's title, artist or file name without its
  * extension. Letters a–z match either case; nothing else is folded, so "é" finds only "é".
- * Artists and albums whose names hold every word come first, then the tracks. Mock: VIEWS.search.
+ * Artists and albums whose names hold every word come first, then the tracks.
  */
 public final class SearchScreen extends ListScreen {
     private final String query;
@@ -25,7 +25,7 @@ public final class SearchScreen extends ListScreen {
 
     @Override public String title() { return "“" + query + "”"; }
 
-    /** Upper-cases a–z only, as the RX3's shape() does. Mock: shape. */
+    /** Upper-cases a–z only, as the RX3's shape() does. */
     static String shape(String s) {
         StringBuilder b = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
@@ -57,7 +57,7 @@ public final class SearchScreen extends ListScreen {
         return dot > 0 ? name.substring(0, dot) : name;
     }
 
-    /** The tracks that match, in title order. Mock: searchTracks. */
+    /** The tracks that match, in title order. */
     static List<Track> tracks(Deck deck, String query) {
         String[] w = words(query);
         List<Track> out = new ArrayList<>();

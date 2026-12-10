@@ -17,7 +17,6 @@ import app.y1deck.ui.Ui;
 /**
  * A rhythm game on the loaded track: notes fall in three lanes (Prev, Centre, Next) and
  * wheel notes span all three. The chart comes from the track's beat grid and waveform.
- * Same rules, timing windows and score as VIEWS.lanes in design/index.html.
  */
 public final class BeatLanesScreen extends Screen {
     static final int BARS = 32, LEAD_MS = 2000, PERFECT_MS = 45, GOOD_MS = 90;
@@ -47,7 +46,7 @@ public final class BeatLanesScreen extends Screen {
     /**
      * One note per beat for 32 bars from the first downbeat at least 2 s in. The lane follows the
      * waveform's strongest band on the beat (low: Prev, mid: Centre, high: Next); the last beat of
-     * every 8 bars is a wheel note; never three in a row on one lane. Mock: lanesChart().
+     * every 8 bars is a wheel note; never three in a row on one lane.
      */
     static List<Note> chart(Analysis a, int durMs) {
         List<Note> out = new ArrayList<>();
@@ -98,7 +97,7 @@ public final class BeatLanesScreen extends Screen {
 
     private int now() { return deck.positionMs() + deck.prefs.lanesOffset(); }
 
-    /** Song time when the button was pressed: the event's own time, not when the app handled it (mock: hitPos). */
+    /** Song time when the button was pressed: the event's own time, not when the app handled it. */
     private int pressedAt() { return now() - (deck.playing() ? deck.inputLagMs() : 0); }
 
     @Override public boolean wheel(int dir) {

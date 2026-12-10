@@ -14,9 +14,9 @@ public final class Prefs {
     public static final int WAVE_COLOUR = 0, WAVE_BLUE = 1, WAVE_3BAND = 2;
     public static final String[] WAVE_LABELS = { "RGB", "Blue", "3-Band" };
     public static final int TIME_REMAINING = 0, TIME_ELAPSED = 1;
-    /** Detail waveform zoom, bars across the screen: 1 beat to 32 bars (design/index.html: ZOOM_BARS). */
+    /** Detail waveform zoom, bars across the screen: 1 beat to 32 bars. */
     public static final float[] ZOOM_BARS = { 0.25f, 0.5f, 1, 2, 4, 8, 16, 32 };
-    /** The zoom shown in the waveform's corner (design/index.html: zoomLabel). */
+    /** The zoom shown in the waveform's corner. */
     public static final String[] ZOOM_LABELS = { "1 BEAT", "2 BEATS", "1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS", "32 BARS" };
     public static final int ZOOM_DEFAULT = 4;
 
@@ -40,20 +40,19 @@ public final class Prefs {
     public int playhead() { return Math.max(0, Math.min(PLAYHEAD.length - 1, sp.getInt("playhead", 0))); }
     public void playhead(int v) { sp.edit().putInt("playhead", v).apply(); }
 
-    /** Where a track starts when it loads (design/index.html: startPos). */
+    /** Where a track starts when it loads. */
     public static final int START_BEGINNING = 0, START_MEMORY = 1;
     public static final String[] START_LABELS = { "Beginning", "First memory cue" };
     public int startAt() { return Math.max(0, Math.min(START_LABELS.length - 1, sp.getInt("startAt", START_BEGINNING))); }
     public void startAt(int v) { sp.edit().putInt("startAt", v).apply(); }
 
-    /** What happens when a track ends: PlayerService.REPEAT_* (design/index.html: settings.repeat). */
+    /** What happens when a track ends: PlayerService.REPEAT_*. */
     public static final String[] REPEAT_LABELS = { "Off", "Whole list", "This track" };
     public int repeat() { return Math.max(0, Math.min(REPEAT_LABELS.length - 1, sp.getInt("repeat", PlayerService.REPEAT_OFF))); }
     public void repeat(int v) { sp.edit().putInt("repeat", v).apply(); }
 
     /**
-     * Whether a track that plays for PLAY_COUNT_MS counts as played (design/index.html:
-     * settings.plays, PLAY_COUNT_MS). The count goes back to rekordbox with the other edits.
+     * Whether a track that plays for PLAY_COUNT_MS counts as played. The count goes back to rekordbox with the other edits.
      */
     public static final String[] OFF_ON = { "Off", "On" };
     public boolean countPlays() { return sp.getBoolean("countPlays", false); }
@@ -68,7 +67,7 @@ public final class Prefs {
         return s;
     }
 
-    /** Quantize and loop size: indexes into Beats.QUANTIZE and LOOPS (design/index.html: state.deck). */
+    /** Quantize and loop size: indexes into Beats.QUANTIZE and LOOPS. */
     public int quantize() { return Math.max(0, Math.min(Beats.QUANTIZE.length - 1, sp.getInt("quantize", Beats.QUANTIZE_DEFAULT))); }
     public void quantize(int v) { sp.edit().putInt("quantize", v).apply(); }
     /** The step Quantize goes back to when Q turns it on again. */
@@ -91,7 +90,7 @@ public final class Prefs {
         sp.edit().putString("history", s).apply();
     }
 
-    /** "Save automatically": write each change into the export soon after it is made (design/index.html: settings.auto). */
+    /** "Save automatically": write each change into the export soon after it is made. */
     public boolean autoSend() { return sp.getBoolean("autoSend", false); }
     public void autoSend(boolean v) { sp.edit().putBoolean("autoSend", v).apply(); }
 
@@ -107,7 +106,7 @@ public final class Prefs {
     public int zoom() { return Math.max(0, Math.min(ZOOM_BARS.length - 1, sp.getInt("zoom2", ZOOM_DEFAULT))); }
     public void zoom(int v) { sp.edit().putInt("zoom2", v).apply(); }
 
-    /** Screen brightness for the app's window, 10% to 100% (design/index.html: BRIGHT_LEVELS). */
+    /** Screen brightness for the app's window, 10% to 100%. */
     public static final float[] BRIGHT_LEVELS = { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1f };
     public static final String[] BRIGHT_LABELS = { "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" };
     public int brightness() { return Math.max(0, Math.min(BRIGHT_LEVELS.length - 1, sp.getInt("brightness", 6))); }

@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- The equalizer (android.media.audiofx.Equalizer) on the music. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Bluetooth earbuds: turn Bluetooth on, search, pair and connect (Bluetooth screen). -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
 
     <application
         android:label="Y1 Deck"

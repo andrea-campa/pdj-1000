@@ -27,7 +27,7 @@ public final class MessageScreen extends Screen {
 
     @Override public boolean animating() { return kind == LOADING; }
 
-    /** While reading there is nothing to go back to yet, so Menu waits (design/index.html: VIEWS.indexing.press). */
+    /** While reading there is nothing to go back to yet, so Menu waits. */
     @Override public boolean press(Button b, boolean longPress) { return kind == LOADING && b == Button.MENU; }
 
     @Override public void draw(Canvas c, Ui ui, float top, float w, float h) {

@@ -22,7 +22,7 @@ import app.y1deck.ui.Row;
 
 /**
  * Five seconds from 30–70% into a random track; pick its title from four. No track comes back
- * within five rounds. Same rules as VIEWS.guess in design/index.html.
+ * within five rounds.
  */
 public final class GuessScreen extends ListScreen {
     static final int CLIP_MS = 5000, RECENT = 5;

@@ -56,7 +56,7 @@ public final class Deck {
     /** Until when the volume bar shows (DeckView draws it). */
     long volumeUntil;
     private static final long VOLUME_SHOW_MS = 1200;
-    // Play/Pause acts when it is let go, so turning the wheel while it is held changes the volume and never pauses (design/index.html: playHeld)
+    // Play/Pause acts when it is let go, so turning the wheel while it is held changes the volume and never pauses
     private boolean playHeld, playChord;
 
     /** One step of the volume; false at an end. Shows the volume bar. */
@@ -114,8 +114,9 @@ public final class Deck {
 
     // input state
     private boolean centreHeld, centreChord;
-    private long lastTick;
-    private int streak;
+    private final long[] ticks = new long[8];
+    private int tickN;
+    private long lastTick, fastSince;
 
     // messages
     String toastText;
@@ -186,7 +187,7 @@ public final class Deck {
         return t != null && Keys.compatible(Keys.code(key), Keys.code(t.key));
     }
 
-    /** Where a track starts when it loads: 0, or its first memory cue (Settings, Start at; design/index.html: startPos). */
+    /** Where a track starts when it loads: 0, or its first memory cue (Settings, Start at). */
     private void findStart(Track t, PlayerService.StartFound done) {
         Library lib = library;
         if (prefs.startAt() != Prefs.START_MEMORY || lib == null) { done.found(0); return; }
@@ -272,7 +273,7 @@ public final class Deck {
     /**
      * Grid adjust: moves the loaded track's beat grid by {@code ms} in all, within one bar and
      * 100 ms either way, as the XDJ-RX3 allows. Kept with the edits and saved into the analysis
-     * file as the deck does (BeatGrid). Returns false when nothing changed. Mock: setGridOffset.
+     * file as the deck does (BeatGrid). Returns false when nothing changed.
      */
     public boolean setGrid(int ms) {
         Track t = track();
@@ -287,7 +288,7 @@ public final class Deck {
         return true;
     }
 
-    /** A position snapped as Quantize is set (off: unchanged). Mock: quantize. */
+    /** A position snapped as Quantize is set (off: unchanged). */
     public int quantized(int ms) {
         Track t = track();
         return t == null ? ms : Beats.quantize(analysis(), t.bpm(), ms, prefs.quantizeBeats());
@@ -299,7 +300,7 @@ public final class Deck {
         return Beats.fromBeats(analysis(), t.bpm(), Beats.toBeats(analysis(), t.bpm(), in) + Beats.loopBeats(prefs.loopSize()));
     }
 
-    /** Starts a loop of the set size at the playhead, quantized as set. Mock: startLoop. */
+    /** Starts a loop of the set size at the playhead, quantized as set. */
     public void startLoop() {
         Track t = track();
         if (t == null || player == null) return;
@@ -308,7 +309,7 @@ public final class Deck {
         player.setLoop(in, out); // the waveform shows it: no popup
     }
 
-    /** A new loop size; an active loop keeps its start and takes the new length. Mock: setLoopSize. */
+    /** A new loop size; an active loop keeps its start and takes the new length. */
     public void loopSize(int i) {
         prefs.loopSize(i);
         if (player != null && player.looping() && track() != null) {
@@ -319,7 +320,7 @@ public final class Deck {
 
     public void exitLoop() { if (player != null) player.clearLoop(); }
 
-    /** Keeps the active loop as a memory loop, which rekordbox imports. Mock: saveLoop. */
+    /** Keeps the active loop as a memory loop, which rekordbox imports. */
     public void saveLoop() {
         if (player == null || !player.looping()) return;
         int in = player.loopIn(), out = player.loopOut();
@@ -400,25 +401,87 @@ public final class Deck {
 
     // ------------------------------------------------------------------ input
 
-    /** Fast turns move further: 1, 2 or 3 steps per tick. */
-    public int accel() {
-        long now = SystemClock.uptimeMillis();
-        streak = now - lastTick < 90 ? Math.min(streak + 1, 40) : 0;
+    /**
+     * The Y1's touch ring sends a fast spin in bursts, 3 or 4 steps 30 to 90 ms apart and then a 160 to 340 ms
+     * pause (measured with getevent), so speed is judged over a window, not step by step.
+     */
+    private static final long SPIN_GAP_MS = 400, RATE_WINDOW_MS = 500, LONG_SPIN_MS = 1000;
+    private static final int FAST_STEPS = 4;
+
+    /**
+     * Fast turns move further: 1, 2 or 3. A spin is fast once 4 steps fall within half a second; it stays
+     * fast until the wheel stops for 400 ms, and after a second of fast spinning it goes to 3
+     *.
+     */
+    public int accel() { return stepAccel; }
+
+    /** The speed of the step being handled, measured when it arrived (spreading steps out must not change it). */
+    private int stepAccel = 1;
+
+    private int measureAccel() {
+        long now = inputTime(); // when the wheel actually moved: a busy frame must not break up a fast spin
+        if (now - lastTick > SPIN_GAP_MS) fastSince = 0;
         lastTick = now;
-        return streak > 14 ? 3 : streak > 6 ? 2 : 1;
+        ticks[tickN++ % ticks.length] = now;
+        int recent = 0;
+        for (long t : ticks) if (t != 0 && now - t <= RATE_WINDOW_MS) recent++;
+        if (recent >= FAST_STEPS && fastSince == 0) fastSince = now;
+        if (fastSince == 0) return 1;
+        return now - fastSince >= LONG_SPIN_MS ? 3 : 2;
     }
 
+    // Smoothing. The touch ring sends a spin in bursts with pauses between,
+    // so steps that arrive in a burst are handed out evenly at the spin's own rate instead: lists, scrubbing and the
+    // volume move steadily. Nothing is invented: each step counts once, so stopping never overshoots. A step after a
+    // still wheel goes through at once, turning back drops what was still waiting, and so does reaching an end.
+    private static final long PACE_MIN_MS = 20, PACE_MAX_MS = 120;
+    /** Never more than this many steps behind the finger: past it, waiting steps go out twice as fast. */
+    private static final int PACE_MAX_BEHIND = 6;
+    private int paceSteps, paceDir, paceAccel = 1;
+    private long paceMs = PACE_MAX_MS, lastPaced;
+
     void wheel(int dir) {
+        int a = measureAccel(); // also records the step for paceMs
+        long now = inputTime();
+        int recent = 0;
+        for (long t : ticks) if (t != 0 && now - t <= RATE_WINDOW_MS) recent++;
+        paceMs = Math.max(PACE_MIN_MS, Math.min(PACE_MAX_MS, RATE_WINDOW_MS / Math.max(1, recent)));
+        if (paceSteps > 0 && dir != paceDir) paceSteps = 0; // turned back: answer at once
+        paceDir = dir;
+        paceAccel = a;
+        paceSteps++;
+        main.removeCallbacks(pace);
+        pace.run();
+    }
+
+    private final Runnable pace = new Runnable() {
+        @Override public void run() {
+            if (paceSteps == 0) return;
+            long now = SystemClock.uptimeMillis(), every = paceSteps > PACE_MAX_BEHIND ? paceMs / 2 : paceMs;
+            if (now - lastPaced >= every) {
+                lastPaced = now;
+                paceSteps--;
+                stepAccel = paceAccel;
+                if (!wheelNow(paceDir)) paceSteps = 0; // at an end: drop the rest of the spin
+                now = lastPaced;
+            }
+            if (paceSteps > 0) main.postDelayed(this, Math.max(1, every - (SystemClock.uptimeMillis() - now)));
+        }
+    };
+
+    /** One step, as the screen sees it. False when nothing moved. */
+    private boolean wheelNow(int dir) {
         Screen s = top();
-        if (s == null) return;
+        if (s == null) return false;
         // click only when something moved: at the end of a list or a setting the wheel goes quiet.
-        // Scrubbing and zooming on the player make no click, as on an iPod (design/index.html: wheel)
+        // Scrubbing and zooming on the player make no click, as on an iPod
         boolean moved;
         boolean quiet;
         if (playHeld) { playChord = true; moved = volumeStep(dir); quiet = false; }
         else if (centreHeld && s.zoomable()) { chord(); moved = s.zoom(dir); quiet = true; }
         else { moved = s.wheel(dir); quiet = s.quietWheel(); }
         if (moved && !quiet) host.tick();
+        return moved;
     }
 
     /** Centre acts on release: held alone it turns the screen off, held with Prev/Next or the wheel it zooms. */
@@ -482,7 +545,7 @@ public final class Deck {
     /** The player and the Cues and Beat Grid pages show play state, cue, track and zoom, so button presses there make no popup and the wheel no click. */
     private boolean onPlayer() { Screen s = top(); return s instanceof NowPlayingScreen || s instanceof app.y1deck.screens.CuePage || s instanceof app.y1deck.screens.GridPage; }
 
-    /** A popup for a transport button, left out on the player screen (design/index.html: transportToast). */
+    /** A popup for a transport button, left out on the player screen. */
     public void transportToast(String text, String chip, int chipColor) {
         if (!onPlayer()) toast(text, chip, chipColor);
     }

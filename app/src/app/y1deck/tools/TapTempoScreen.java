@@ -9,7 +9,7 @@ import app.y1deck.export.Track;
 import app.y1deck.ui.Screen;
 import app.y1deck.ui.Ui;
 
-/** Tap Centre on the beat to measure a tempo. Same rules as VIEWS.tap in design/index.html. */
+/** Tap Centre on the beat to measure a tempo. */
 public final class TapTempoScreen extends Screen {
     static final long RESET_MS = 2000;
     static final int KEEP = 16;
@@ -23,13 +23,13 @@ public final class TapTempoScreen extends Screen {
     @Override public boolean animating() { return n > 0 && !idle(); }
     @Override public long frameMs() { return 250; } // only to notice the 2 s pause
 
-    /** BPM from the first and last of up to 16 taps (mock: tapBpm). */
+    /** BPM from the first and last of up to 16 taps. */
     static float bpm(long[] t, int n) { return n < 2 ? 0 : 60000f * (n - 1) / (t[n - 1] - t[0]); }
 
     private boolean idle() { return n > 0 && SystemClock.uptimeMillis() - taps[n - 1] > RESET_MS; }
 
     @Override public void centre() {
-        long now = deck.inputTime(); // the press itself, so a busy moment does not bend the tempo (mock: inputAt)
+        long now = deck.inputTime(); // the press itself, so a busy moment does not bend the tempo
         if (n > 0 && now - taps[n - 1] > RESET_MS) n = 0;
         if (n == KEEP) { System.arraycopy(taps, 1, taps, 0, KEEP - 1); n--; }
         taps[n++] = now;
