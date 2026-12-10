@@ -6,23 +6,23 @@ import android.net.Uri;
 import android.os.Bundle;
 
 /**
- * The Y1 Wheel helper app (helper/ in this repo), which has the system permissions Y1 Deck cannot
- * have: it makes the wheel work in Android's settings and sets the Y1's clock.
+ * The PDJ-1000 Helper app (helper/ in this repo), which has the system permissions PDJ-1000 cannot
+ * have: it makes the wheel work in Android's settings, sets the Y1's clock, pairs and connects earbuds, and turns the Y1 off or restarts it.
  */
 public final class Helper {
     private Helper() {}
 
-    public static final String MISSING = "This needs the Y1 Wheel helper app, which is not installed on this player.";
+    public static final String MISSING = "This needs the PDJ-1000 Helper app, which is not installed on this player.";
 
-    public static boolean installed(Context c) { return c.getPackageManager().resolveContentProvider("app.y1wheel", 0) != null; }
+    public static boolean installed(Context c) { return c.getPackageManager().resolveContentProvider("app.pdj1000helper", 0) != null; }
 
-    /** "menus" or "clock" (HelperProvider.call). False when the helper is missing or refused. */
+    /** "menus", "clock", "bt", "off" or "restart" (HelperProvider.call). False when the helper is missing or refused. */
     public static boolean call(Context c, String method, Bundle extras) {
         try {
-            Bundle r = c.getContentResolver().call(Uri.parse("content://app.y1wheel"), method, null, extras);
+            Bundle r = c.getContentResolver().call(Uri.parse("content://app.pdj1000helper"), method, null, extras);
             return r != null && r.getBoolean("ok");
         } catch (RuntimeException e) {
-            android.util.Log.w("Y1Deck", "Y1 Wheel: " + method + " failed", e);
+            android.util.Log.w("PDJ1000", "PDJ-1000 Helper: " + method + " failed", e);
             return false;
         }
     }

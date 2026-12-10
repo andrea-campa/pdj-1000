@@ -16,7 +16,7 @@ import app.y1deck.ui.ListScreen;
 import app.y1deck.ui.Row;
 
 /**
- * Settings, Date and time: sets the Y1's own clock through the Y1 Wheel helper, for every app.
+ * Settings, Date and time: sets the Y1's own clock through PDJ-1000 Helper, for every app.
  * A value is sent when its row is finished, not on each wheel step.
  */
 public final class DateTimeScreen extends ListScreen {

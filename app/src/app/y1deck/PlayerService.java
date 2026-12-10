@@ -225,7 +225,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
             main.removeCallbacks(connectedPlay);
             if (!on) return;
             long wait = wired ? 500 : 1500;
-            ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Y1Deck:connect").acquire(wait + 2000);
+            ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PDJ1000:connect").acquire(wait + 2000);
             main.postDelayed(connectedPlay, wait);
         }
     };
@@ -244,7 +244,12 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         f.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
         registerReceiver(connected, f);
         audio.registerMediaButtonEventReceiver(new ComponentName(this, MediaButtonReceiver.class));
+        instance = this;
+        AutoOff.arm(this); // nothing plays yet
     }
+
+    /** For AutoOff, which may be woken while the player runs. */
+    static PlayerService instance;
 
     @Override public IBinder onBind(Intent intent) { return binder; }
 
@@ -257,6 +262,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
     }
 
     @Override public void onDestroy() {
+        instance = null;
         unregisterReceiver(connected);
         main.removeCallbacks(connectedPlay);
         main.removeCallbacks(sleepNow);
@@ -588,6 +594,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
         }
         startService(new Intent(this, PlayerService.class));
         showNotification();
+        AutoOff.cancel(this);
         changed();
     }
 
@@ -613,6 +620,7 @@ public final class PlayerService extends Service implements MediaPlayer.OnPrepar
             stopForeground(true);
             foreground = false;
         }
+        AutoOff.arm(this);
         changed();
     }
 

@@ -383,6 +383,13 @@ public final class Deck {
         cuesEdited();
     }
 
+    /** The track's My Tags without the ones hidden in Settings. */
+    public List<app.y1deck.export.Tag> shownTags(Track t) {
+        List<app.y1deck.export.Tag> out = new ArrayList<>();
+        for (app.y1deck.export.Tag tag : t.tags) if (!prefs.hiddenTags().contains(tag.name)) out.add(tag);
+        return out;
+    }
+
     public void trackEdited(Track t) {
         edits.saveTrack(t);
         redraw();
@@ -531,16 +538,18 @@ public final class Deck {
         // Scrubbing and zooming on the player make no click, as on an iPod
         boolean moved;
         boolean quiet;
-        if (playHeld || volumeOpen()) { playChord = playHeld; main.removeCallbacks(playHold); moved = volumeStep(dir); quiet = false; }
+        if (quick != null) { quickSel = (quickSel + dir + quick.size()) % quick.size(); redraw(); moved = true; quiet = false; }
+        else if (playHeld || volumeOpen()) { playChord = playHeld; main.removeCallbacks(playHold); moved = volumeStep(dir); quiet = false; }
         else if (centreHeld && s.zoomable()) { chord(); moved = s.zoom(dir); quiet = true; }
         else { moved = s.wheel(dir); quiet = s.quietWheel(); }
         if (moved && !quiet) host.tick();
         return moved;
     }
 
-    /** Centre acts on release: held alone it turns the screen off, held with Prev/Next or the wheel it zooms. */
+    /** Centre acts on release: held alone it opens the quick menu, held with Prev/Next or the wheel it zooms. */
     void centreDown() {
         if (volumeOpen()) { closeVolume(); return; }
+        if (quick != null) { quickPress = true; return; } // used when let go
         Screen s = top();
         if (s != null && s.instantButtons()) { s.centre(); return; } // acts on press; no hold
         centreHeld = true;
@@ -548,9 +557,33 @@ public final class Deck {
         main.postDelayed(centreHold, CENTRE_HOLD_MS);
     }
 
+    /** Held alone it opens the quick menu (Screen off is one of its items). */
     private void centreHeldAlone() {
         centreChord = true; // the release must not also act as a press
-        host.screenOff();
+        List<QuickMenu.Item> items = QuickMenu.items(prefs);
+        if (items.isEmpty()) { toast("The quick menu is empty: add items in Settings"); return; }
+        quick = items;
+        quickSel = Math.max(0, Math.min(quickSel, items.size() - 1));
+        host.tick();
+        redraw();
+    }
+
+    // ------------------------------------------------------------------ quick menu
+
+    /** The open quick menu's items, or null when it is closed (DeckView draws it). */
+    public List<QuickMenu.Item> quick;
+    /** The selected item; kept between openings, so the item used last is where the ring opens. */
+    public int quickSel;
+    private boolean quickPress;
+
+    private void closeQuick() { quick = null; quickPress = false; redraw(); }
+
+    /** Centre on the open ring: uses the item. */
+    private void useQuick() {
+        QuickMenu.Item i = quick.get(quickSel);
+        boolean stay = QuickMenu.use(this, i);
+        if (!stay) closeQuick();
+        else redraw();
     }
 
     private void chord() {
@@ -559,6 +592,11 @@ public final class Deck {
     }
 
     void centreUp(boolean cancel) {
+        if (quickPress) {
+            quickPress = false;
+            if (!cancel && quick != null) useQuick();
+            return;
+        }
         if (!centreHeld) return; // an instant press, already handled
         main.removeCallbacks(centreHold);
         boolean chord = centreChord;
@@ -576,6 +614,7 @@ public final class Deck {
             closeVolume();
             if (b == Button.MENU) return; // only closes the bar
         }
+        if (quick != null) { closeQuick(); return; } // any other button only closes the ring
         if (centreHeld && s.zoomable() && (b == Button.PREV || b == Button.NEXT)) {
             chord();
             s.zoom(b == Button.NEXT ? 1 : -1);

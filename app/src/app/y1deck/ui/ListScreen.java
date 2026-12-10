@@ -44,6 +44,14 @@ public abstract class ListScreen extends Screen {
         deck.redraw();
     }
 
+    /** The selected row, or -1. */
+    protected int selected() { return sel; }
+
+    /** Selects row {@code i} (after a refresh), for a list that opens on a row other than the first. */
+    protected void select(int i) {
+        if (i >= 0 && i < rows.size() && rows.get(i).selectable()) { sel = i; deck.redraw(); }
+    }
+
     private int lastSelectable() {
         for (int i = rows.size() - 1; i >= 0; i--) if (rows.get(i).selectable()) return i;
         return -1;

@@ -25,7 +25,7 @@ import java.nio.ByteBuffer;
  * Opening and releasing one is slow, so that happens outside the lock, which the main thread takes while it draws.
  */
 final class AiffPlayer extends MediaPlayer {
-    private static final String TAG = "Y1Deck";
+    private static final String TAG = "PDJ1000";
     private static final int CHUNK = 2048; // frames per read, about 46 ms: how soon a seek is noticed
     private static final int MAX_RATE = 48000; // the most an AudioTrack takes on API 17
 
@@ -64,7 +64,7 @@ final class AiffPlayer extends MediaPlayer {
     @Override public void setDataSource(String path) { this.path = path; }
 
     @Override public void setWakeMode(Context c, int mode) {
-        wake = ((PowerManager) c.getSystemService(Context.POWER_SERVICE)).newWakeLock(mode, "Y1 Deck AIFF");
+        wake = ((PowerManager) c.getSystemService(Context.POWER_SERVICE)).newWakeLock(mode, "PDJ-1000 AIFF");
         wake.setReferenceCounted(false);
     }
 

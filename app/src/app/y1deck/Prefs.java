@@ -49,7 +49,7 @@ public final class Prefs {
 
     public synchronized void clearHistory() { sp.edit().remove("history").apply(); }
 
-    private static final String BACKUP_KIND = "Y1 Deck settings";
+    private static final String BACKUP_KIND = "PDJ-1000 settings", OLD_KIND = "Y1 Deck settings"; // the app's name until December 2026
 
     /** The settings as text, each with its type ({@link #restore} reads it). */
     public String backup() throws JSONException {
@@ -65,7 +65,8 @@ public final class Prefs {
     /** Replaces the settings with a backup's; nothing changes when the text is not a whole backup. */
     public void restore(String text) throws JSONException {
         JSONObject o = new JSONObject(text);
-        if (!BACKUP_KIND.equals(o.optString("kind"))) throw new JSONException("Not a Y1 Deck backup");
+        String kind = o.optString("kind");
+        if (!BACKUP_KIND.equals(kind) && !OLD_KIND.equals(kind)) throw new JSONException("Not a PDJ-1000 backup");
         JSONObject all = o.getJSONObject("settings");
         SharedPreferences.Editor ed = sp.edit();
         for (String k : sp.getAll().keySet()) if (setting(k)) ed.remove(k);
@@ -100,10 +101,55 @@ public final class Prefs {
     public boolean playOnConnect() { return sp.getBoolean("playOnConnect", false); }
     public void playOnConnect(boolean v) { sp.edit().putBoolean("playOnConnect", v).apply(); }
 
+    /** Bluetooth turns off while wired headphones are plugged in, and back on when they come out. */
+    public boolean btOffWired() { return sp.getBoolean("btOffWired", true); }
+    public void btOffWired(boolean v) { sp.edit().putBoolean("btOffWired", v).apply(); }
+
+    /** Bluetooth turns off after this long on with nothing connected. */
+    public static final String[] BT_IDLE_LABELS = { "Off", "5 min", "10 min", "30 min" };
+    public static final int[] BT_IDLE_MIN = { 0, 5, 10, 30 };
+    public int btIdle() { return Math.max(0, Math.min(BT_IDLE_MIN.length - 1, sp.getInt("btIdle", 2))); }
+    public void btIdle(int v) { sp.edit().putInt("btIdle", v).apply(); }
+
+    /** The Y1 turns off after this long paused, unplugged and untouched. */
+    public static final String[] AUTO_OFF_LABELS = { "Off", "15 min", "30 min", "1 hour" };
+    public static final int[] AUTO_OFF_MIN = { 0, 15, 30, 60 };
+    public int autoOff() { return Math.max(0, Math.min(AUTO_OFF_MIN.length - 1, sp.getInt("autoOff", 2))); }
+    public void autoOff(int v) { sp.edit().putInt("autoOff", v).apply(); }
+
+    /** The screen dims to 10% after this long without a button or the wheel. */
+    public static final String[] DIM_LABELS = { "Off", "10 sec", "30 sec", "1 min" };
+    public static final int[] DIM_MS = { 0, 10_000, 30_000, 60_000 };
+    public int dimAfter() { return Math.max(0, Math.min(DIM_MS.length - 1, sp.getInt("dimAfter", 1))); }
+    public void dimAfter(int v) { sp.edit().putInt("dimAfter", v).apply(); }
+
+    /** For the top bar, which asks in every frame: without reading the whole equalizer. */
+    public boolean eqOn() { return sp.getBoolean("eqOn", false); }
+
+    /** The quick menu's item ids in order, comma-separated; null until changed (QuickMenu.DEFAULT). */
+    public String quickMenu() { return sp.getString("quickMenu", null); }
+    public void quickMenu(String ids) { sp.edit().putString("quickMenu", ids).apply(); }
+
     public boolean stayOn() { return sp.getBoolean("stayOn", false); }
     public void stayOn(boolean v) { sp.edit().putBoolean("stayOn", v).apply(); }
 
     public boolean batteryPercent() { return sp.getBoolean("batteryPercent", true); }
+    private String hiddenText = "";
+    private java.util.Set<String> hidden = java.util.Collections.emptySet();
+
+    /** My Tags not shown on tracks, by name, so they stay hidden in a new export. The same set until it changes. */
+    public java.util.Set<String> hiddenTags() {
+        String s = sp.getString("hiddenTags", "");
+        if (!s.equals(hiddenText)) {
+            java.util.Set<String> names = new java.util.HashSet<String>(java.util.Arrays.asList(s.split("\n")));
+            names.remove("");
+            hidden = java.util.Collections.unmodifiableSet(names);
+            hiddenText = s;
+        }
+        return hidden;
+    }
+    public void hiddenTags(java.util.Set<String> names) { sp.edit().putString("hiddenTags", android.text.TextUtils.join("\n", names)).apply(); }
+
     public void batteryPercent(boolean v) { sp.edit().putBoolean("batteryPercent", v).apply(); }
 
     public int keyNotation() { return sp.getInt("keyNotation", KEY_CAMELOT); }

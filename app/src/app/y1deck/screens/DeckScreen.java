@@ -24,6 +24,11 @@ public final class DeckScreen extends ListScreen {
             rows.add(new Row.Message("Nothing loaded. Pick a track from a playlist."));
             return rows;
         }
+        if (deck.library() != null) {
+            app.y1deck.export.Playlist last = deck.edits.lastPlaylist(deck.library());
+            rows.add(new Row.Nav(null, "Add to playlist", last == null ? null : last.name, null, () -> deck.push(new AddToPlaylistScreen(deck, t))));
+        }
+        if (deck.library() != null) rows.add(new Row.Nav(null, "Mixes Well", "Key fits, BPM within 6%", String.valueOf(TrackListScreen.mixesWell(deck).size()), () -> deck.push(TrackListScreen.mixes(deck))));
         rows.add(new Row.Nav(null, "Cues & Loops", "Hot cues, memory cues and loops", String.valueOf(deck.cues().size()), () -> deck.push(new CuePage(deck))));
         boolean grid = deck.analysis().beatMs.length > 0;
         rows.add(grid

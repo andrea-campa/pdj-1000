@@ -70,6 +70,15 @@ public final class Ui {
         c.drawCircle(cx, cy, radius - width / 2, stroke);
     }
 
+    /** A ring with a lit quarter; turn, 0 to 1, is how far round it has come. */
+    public void spinner(Canvas c, float cx, float cy, float radius, float width, float turn) {
+        ring(c, cx, cy, radius, width, RULE);
+        stroke.setColor(ACCENT);
+        float r = radius - width / 2;
+        rect.set(cx - r, cy - r, cx + r, cy + r);
+        c.drawArc(rect, turn * 360 - 90, 90, false, stroke);
+    }
+
     private TextPaint paint(float sizeRef, boolean isBold, int color) {
         text.setTypeface(isBold ? bold : regular);
         text.setTextSize(px(sizeRef));
@@ -149,6 +158,26 @@ public final class Ui {
             case "filter": path.moveTo(2, 3); path.lineTo(14, 3); path.lineTo(9.5f, 8.5f); path.lineTo(9.5f, 13); path.lineTo(6.5f, 14.5f); path.lineTo(6.5f, 8.5f); path.close(); break;
             case "gear": line(2, 4, 14, 4); line(2, 8, 14, 8); line(2, 12, 14, 12);
                 path.addCircle(5, 4, 1.6f, Path.Direction.CW); path.addCircle(10.5f, 8, 1.6f, Path.Direction.CW); path.addCircle(7, 12, 1.6f, Path.Direction.CW); break;
+            case "eq": line(4, 2, 4, 14); line(8, 2, 8, 14); line(12, 2, 12, 14); // three sliders
+                path.addCircle(4, 10, 1.6f, Path.Direction.CW); path.addCircle(8, 5, 1.6f, Path.Direction.CW); path.addCircle(12, 9, 1.6f, Path.Direction.CW); break;
+            case "flag": path.addRoundRect(new android.graphics.RectF(2, 2, 14, 14), 2.5f, 2.5f, Path.Direction.CW); path.addCircle(8, 8, 2, Path.Direction.CW); break; // a hot cue pad
+            case "memory": path.moveTo(4, 1.8f); path.lineTo(12, 1.8f); path.lineTo(12, 14.2f); path.lineTo(8, 10.8f); path.lineTo(4, 14.2f); path.close(); break; // a bookmark
+            case "star": { // five points, drawn as one outline
+                for (int k = 0; k < 10; k++) {
+                    double a = -Math.PI / 2 + k * Math.PI / 5;
+                    float r = k % 2 == 0 ? 7 : 3, px = 8 + (float) Math.cos(a) * r, py = 8.6f + (float) Math.sin(a) * r;
+                    if (k == 0) path.moveTo(px, py); else path.lineTo(px, py);
+                }
+                path.close(); break;
+            }
+            case "sun": path.addCircle(8, 8, 3, Path.Direction.CW);
+                for (int k = 0; k < 8; k++) {
+                    double a = k * Math.PI / 4;
+                    float cx = (float) Math.cos(a), sy = (float) Math.sin(a);
+                    line(8 + cx * 5, 8 + sy * 5, 8 + cx * 7, 8 + sy * 7);
+                }
+                break;
+            case "screen": path.addRoundRect(new android.graphics.RectF(1.5f, 2.5f, 14.5f, 11.5f), 1.5f, 1.5f, Path.Direction.CW); line(5.5f, 14, 10.5f, 14); break;
             case "folder": path.moveTo(2, 4); path.lineTo(6, 4); path.lineTo(7.5f, 5.5f); path.lineTo(14, 5.5f); path.lineTo(14, 13); path.lineTo(2, 13); path.close(); break;
             case "tools": path.addRect(2.5f, 2.5f, 7, 7, Path.Direction.CW); path.addRect(9, 2.5f, 13.5f, 7, Path.Direction.CW);
                 path.addRect(2.5f, 9, 7, 13.5f, Path.Direction.CW); path.addRect(9, 9, 13.5f, 13.5f, Path.Direction.CW); break;
@@ -176,11 +205,18 @@ public final class Ui {
             case "shuffle": path.moveTo(2, 4.5f); path.lineTo(4.5f, 4.5f); path.lineTo(10, 11.5f); path.lineTo(14, 11.5f);
                 path.moveTo(2, 11.5f); path.lineTo(4.5f, 11.5f); path.lineTo(10, 4.5f); path.lineTo(14, 4.5f);
                 path.moveTo(12, 2.5f); path.lineTo(14, 4.5f); path.lineTo(12, 6.5f); path.moveTo(12, 9.5f); path.lineTo(14, 11.5f); path.lineTo(12, 13.5f); break;
+            case "repeat1": line(8, 6.9f, 8, 9.1f); // and the arrows of "repeat"
             case "repeat": path.moveTo(2, 8); path.lineTo(2, 4.5f); path.lineTo(13, 4.5f); path.moveTo(11, 2.5f); path.lineTo(13, 4.5f); path.lineTo(11, 6.5f);
                 path.moveTo(14, 8); path.lineTo(14, 11.5f); path.lineTo(3, 11.5f); path.moveTo(5, 9.5f); path.lineTo(3, 11.5f); path.lineTo(5, 13.5f); break;
             case "chev": path.moveTo(6, 3); path.lineTo(11, 8); path.lineTo(6, 13); break;
             case "check": path.moveTo(3.5f, 8.5f); path.lineTo(6.5f, 11.5f); path.lineTo(12.5f, 4.5f); break;
             case "bt": path.moveTo(4.5f, 5); path.lineTo(11.5f, 11); path.lineTo(8, 14); path.lineTo(8, 2); path.lineTo(11.5f, 5); path.lineTo(4.5f, 11); break;
+            case "moon": path.arcTo(new android.graphics.RectF(2, 2, 14, 14), 18, 234, true);
+                path.arcTo(new android.graphics.RectF(5.52f, -0.72f, 16.72f, 10.48f), 207.4f, -144.8f); path.close(); break;
+            case "pencil": path.moveTo(2, 14); path.lineTo(3, 10.2f); path.lineTo(10.7f, 2.5f); path.lineTo(13.5f, 5.3f); path.lineTo(5.8f, 13); path.close(); break;
+            case "headphones": path.moveTo(1.7f, 11); path.lineTo(1.7f, 8); path.arcTo(new android.graphics.RectF(1.7f, 1.7f, 14.3f, 14.3f), 180, 180); path.lineTo(14.3f, 11);
+                path.addRoundRect(new android.graphics.RectF(1.7f, 9.3f, 4.6f, 14.6f), 1, 1, Path.Direction.CW);
+                path.addRoundRect(new android.graphics.RectF(11.4f, 9.3f, 14.3f, 14.6f), 1, 1, Path.Direction.CW); break;
             case "usb": line(8, 1.5f, 8, 11.5f); path.moveTo(5, 4.5f); path.lineTo(8, 1.5f); path.lineTo(11, 4.5f);
                 path.moveTo(4, 8); path.lineTo(4, 10); path.lineTo(8, 12); path.lineTo(12, 10); path.lineTo(12, 7.5f); path.addCircle(8, 13.5f, 1.4f, Path.Direction.CW); break;
             default: return;
@@ -226,6 +262,24 @@ public final class Ui {
         c.drawRoundRect(rect, px(2), px(2), stroke);
         rect(c, x + px(3), y + px(3), x + px(3) + (w - px(6)) * Math.max(0, Math.min(100, percent)) / 100f, y + h - px(3), color);
         rect(c, x + w + px(1), y + h * 0.3f, x + w + px(3), y + h * 0.7f, color);
+    }
+
+    /** The charging bolt over a battery, with a dark edge so it shows on a full and on an empty one. */
+    public void bolt(Canvas c, float cx, float cy, float hRef) {
+        float s = px(hRef) / 16f;
+        path.reset();
+        path.moveTo(cx + 1.8f * s, cy - 7.5f * s);
+        path.lineTo(cx - 4.2f * s, cy + 1.2f * s);
+        path.lineTo(cx - 0.6f * s, cy + 1.2f * s);
+        path.lineTo(cx - 1.8f * s, cy + 7.5f * s);
+        path.lineTo(cx + 4.2f * s, cy - 1.2f * s);
+        path.lineTo(cx + 0.6f * s, cy - 1.2f * s);
+        path.close();
+        stroke.setColor(BAR);
+        stroke.setStrokeWidth(px(3));
+        c.drawPath(path, stroke);
+        fill.setColor(FG);
+        c.drawPath(path, fill);
     }
 
     /** Lettered square used for cue chips. */

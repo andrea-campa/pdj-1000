@@ -21,8 +21,8 @@ public abstract class Screen {
 
     /**
      * True when Centre, Prev and Next should act the moment they are pressed, not on release,
-     * for screens that time presses (taps, the rhythm game). Holding Centre then does not turn
-     * the screen off.
+     * for screens that time presses (taps, the rhythm game). Holding Centre then does not open
+     * the quick menu.
      */
     public boolean instantButtons() { return false; }
 

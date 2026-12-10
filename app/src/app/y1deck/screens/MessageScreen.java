@@ -21,7 +21,7 @@ public final class MessageScreen extends Screen {
         this.detail = detail;
     }
 
-    @Override public String title() { return "Y1 Deck"; }
+    @Override public String title() { return "PDJ-1000"; }
 
     @Override public void centre() { if (kind != LOADING) deck.host.reread(); }
 

@@ -21,7 +21,7 @@ final class SendEdits {
     private SendEdits() {}
 
     /** {@code list} comes from {@link Edits#forWriteBack}, taken on the main thread. */
-    static WriteBack.Result run(Context context, Library lib, List<WriteBack.TrackEdit> list, final Prefs prefs, WriteBack.Progress progress) throws Exception {
+    static WriteBack.Result run(Context context, Library lib, List<WriteBack.TrackEdit> list, WriteBack.PlaylistChanges playlists, final Prefs prefs, WriteBack.Progress progress) throws Exception {
         WriteBack.KeyCache cache = new WriteBack.KeyCache() {
             @Override public SqlCipher.Keys get(byte[] salt) {
                 SqlCipher.Keys k = SqlCipher.Keys.decode(prefs.exportKeys());
@@ -29,7 +29,7 @@ final class SendEdits {
             }
             @Override public void put(SqlCipher.Keys keys) { prefs.exportKeys(keys.encode()); }
         };
-        return WriteBack.run(lib.root, list, new File(context.getCacheDir(), "writeback"), AndroidDb::new, cache, progress);
+        return WriteBack.run(lib.root, list, playlists, new File(context.getCacheDir(), "writeback"), AndroidDb::new, cache, progress);
     }
 
     private static final class AndroidDb implements WriteBack.Database {

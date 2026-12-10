@@ -34,6 +34,9 @@ public final class NowPlayingScreen extends Screen {
     private Track infoFor;
     private int infoNotation = -1, moreN, timeKey = Integer.MIN_VALUE;
     private String infoBpm, infoKey, timeText, tagMore;
+    private Track tagsFor;
+    private java.util.Set<String> tagsHidden;
+    private java.util.List<app.y1deck.export.Tag> tags;
 
     public NowPlayingScreen(Deck deck) {
         super(deck);
@@ -130,11 +133,12 @@ public final class NowPlayingScreen extends Screen {
      * {@code bottom}, at most three. With more tags, the last one says how many are left.
      */
     private void drawTags(Canvas c, Ui ui, Track t, float x, float bottom, float max) {
-        int n = t.tags.size(), shown = n > CHIPS ? CHIPS - 1 : n, rows = Math.min(n, CHIPS);
+        if (t != tagsFor || deck.prefs.hiddenTags() != tagsHidden) { tagsFor = t; tagsHidden = deck.prefs.hiddenTags(); tags = deck.shownTags(t); }
+        int n = tags.size(), shown = n > CHIPS ? CHIPS - 1 : n, rows = Math.min(n, CHIPS);
         if (n - shown != moreN) { moreN = n - shown; tagMore = "+" + moreN; }
         float h = ui.px(CHIP_H), y = bottom - rows * h - (rows - 1) * ui.px(CHIP_GAP), pad = ui.px(CHIP_PAD);
         for (int i = 0; i < rows; i++) {
-            String name = i < shown ? t.tags.get(i).name : tagMore;
+            String name = i < shown ? tags.get(i).name : tagMore;
             float size = ui.fit(name, CHIP_TEXT, 14, true, max - 2 * pad), tw = Math.min(ui.measure(name, size, true), max - 2 * pad);
             ui.round(c, x, y, x + tw + 2 * pad, y + h, ui.px(2), 0xFF333333);
             ui.text(c, name, x + pad, ui.baseline(y, h, size), size, Ui.FG, true, max - 2 * pad, -1);

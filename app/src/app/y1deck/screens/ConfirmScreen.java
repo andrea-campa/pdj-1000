@@ -7,7 +7,10 @@ import app.y1deck.Deck;
 import app.y1deck.ui.ListScreen;
 import app.y1deck.ui.Row;
 
-/** Asks before something that cannot be undone. Cancel comes first, so a second press of Centre changes nothing. */
+/**
+ * Asks before something that cannot be undone. Cancel comes first, so a second press of Centre changes nothing.
+ * What runs may open a page of its own, which then stays in front.
+ */
 public final class ConfirmScreen extends ListScreen {
     private final String title, text, action;
     private final Runnable run;
@@ -26,7 +29,7 @@ public final class ConfirmScreen extends ListScreen {
         List<Row> rows = new ArrayList<>();
         rows.add(new Row.Message(text));
         rows.add(new Row.Action("Cancel", null, Row.Action.NORMAL, deck::back));
-        rows.add(new Row.Action(action, null, Row.Action.DANGER, () -> { run.run(); deck.back(); }));
+        rows.add(new Row.Action(action, null, Row.Action.DANGER, () -> { run.run(); if (deck.top() == this) deck.back(); }));
         return rows;
     }
 }

@@ -47,7 +47,7 @@ public final class TapTempoScreen extends Screen {
         String sub = n == 0 ? "Tap Centre on the beat" : n == 1 ? "Keep tapping" : idle() ? n + " taps · the next tap starts over" : n + " taps";
         String cmp = bpm > 0 && t != null && t.bpm() > 0 ? "Loaded track " + ToolDraw.one(t.bpm()) + " · " + ToolDraw.signed((bpm / t.bpm() - 1) * 100, 1) + "%" : "";
         float body = h - ui.px(ToolDraw.HINT);
-        ToolDraw.column(c, ui, top, w, body, ToolDraw.big(bpm > 0 ? ToolDraw.one(bpm) : "—"), ToolDraw.unit("BPM"), ToolDraw.line(sub), ToolDraw.dim(cmp));
+        ToolDraw.column(c, ui, top, w, body, ToolDraw.big(bpm > 0 ? ToolDraw.one(bpm) : "-"), ToolDraw.unit("BPM"), ToolDraw.line(sub), ToolDraw.dim(cmp));
         ToolDraw.hint(c, ui, top, w, h, "Centre taps · ◀ starts over");
     }
 }

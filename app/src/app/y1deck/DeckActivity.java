@@ -9,6 +9,7 @@ import android.content.ServiceConnection;
 import android.media.AudioManager;
 import android.os.BatteryManager;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -81,28 +82,39 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         startService(new Intent(this, PlayerService.class));
         bindService(new Intent(this, PlayerService.class), connection, BIND_AUTO_CREATE);
         deck.reset(new MessageScreen(deck, MessageScreen.LOADING, null));
+        IntentFilter card = new IntentFilter(Intent.ACTION_MEDIA_MOUNTED);
+        card.addDataScheme("file");
+        registerReceiver(cardMounted, card);
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (blank) setBlank(false); // the system screen came back on (power button)
+        touched();
         main.post(minuteTick);
         IntentFilter power = new IntentFilter(Intent.ACTION_POWER_CONNECTED);
         power.addAction(Intent.ACTION_POWER_DISCONNECTED);
         registerReceiver(powerChange, power);
         stayOnChanged();
         view.clockChanged(); // it may have been set in another app
+        view.batteryChanged();
         reloadIfChanged();
     }
 
     @Override protected void onPause() {
         main.removeCallbacks(minuteTick);
+        main.removeCallbacks(dimNow);
         unregisterReceiver(powerChange);
         deck.edits.flush();
+        // Something of Android's may be in front now, where the wheel needs the helper. Not on this thread: the helper may have to start.
+        if (((PowerManager) getSystemService(POWER_SERVICE)).isScreenOn() && Helper.installed(this))
+            new Thread(() -> Helper.call(getApplicationContext(), "menus", null), "helper").start();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        unregisterReceiver(cardMounted);
+        main.removeCallbacks(lookAgain);
         if (player != null) player.setListener(null);
         unbindService(connection);
         deck.shutdown();
@@ -110,10 +122,26 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         super.onDestroy();
     }
 
+    /** As the home app, PDJ-1000 starts before the card is ready: this long after the Y1 started it waits for it. */
+    private static final long CARD_WAIT_MS = 60_000;
+    private final Runnable lookAgain = this::reloadIfChanged;
+    private final BroadcastReceiver cardMounted = new BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) { reloadIfChanged(); }
+    };
+
+    private static boolean cardStarting() {
+        return SystemClock.elapsedRealtime() < CARD_WAIT_MS && !Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState());
+    }
+
     /** Reads the export on first start and again when rekordbox has written a new one. */
     public void reloadIfChanged() {
         if (loading) return;
         final File root = ExportLocator.find();
+        if (root == null && loadedStamp == null && cardStarting()) {
+            main.removeCallbacks(lookAgain);
+            main.postDelayed(lookAgain, 1000);
+            return;
+        }
         if (root == null) {
             loadedStamp = null;
             deck.reset(new MessageScreen(deck, MessageScreen.NO_EXPORT, null));
@@ -185,24 +213,28 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         if (deck.sending) { sendAgain = true; return; } // changes made during a run go out right after it
         deck.edits.flush();
         final List<WriteBack.TrackEdit> list = deck.edits.forWriteBack(lib);
+        final WriteBack.PlaylistChanges playlists = deck.edits.playlistsForWriteBack();
         deck.sendProgress("Starting", true);
         new Thread(() -> {
             String status;
             boolean failed = false;
             try {
-                WriteBack.Result r = SendEdits.run(this, lib, list, deck.prefs, text -> main.post(() -> deck.sendProgress(text, true)));
-                main.post(() -> deck.edits.playsWritten(list));
+                WriteBack.Result r = SendEdits.run(this, lib, list, playlists, deck.prefs, text -> main.post(() -> deck.sendProgress(text, true)));
+                main.post(() -> { deck.edits.playsWritten(list); deck.edits.playlistsWritten(playlists); });
                 if (auto) {
                     status = "Saved to the export at " + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date())
                             + ". Put the card in the computer and choose Update Collection in rekordbox.";
                 } else {
-                    status = r.infoChanged == 0 && r.cuesChanged == 0 && r.gridsChanged == 0 && r.plays == 0
+                    status = r.infoChanged == 0 && r.cuesChanged == 0 && r.gridsChanged == 0 && r.plays == 0 && r.playlistsMade == 0 && r.playlistAdds == 0
                             ? "Nothing new to save. The export already has these edits."
                             : "Saved: " + plural(r.infoChanged, "track") + " with new details, " + plural(r.cuesChanged, "track") + " with new cues"
                               + (r.gridsChanged > 0 ? ", " + plural(r.gridsChanged, "beat grid") : "")
-                              + (r.plays > 0 ? ", " + plural(r.plays, "play") : "") + "."
+                              + (r.plays > 0 ? ", " + plural(r.plays, "play") : "")
+                              + (r.playlistsMade > 0 ? ", " + plural(r.playlistsMade, "new playlist") : "")
+                              + (r.playlistAdds > 0 ? ", " + plural(r.playlistAdds, "track") + " added to playlists" : "") + "."
                               + " Now put the card in the computer and choose Update Collection in rekordbox.";
                 }
+                if (r.playlistMissing > 0) status += " " + plural(r.playlistMissing, "playlist addition") + " not saved: the playlist or track is not in this export.";
                 if (r.notInExport > 0) status += " " + plural(r.notInExport, "edited track") + " not in this export.";
                 if (r.cuesSkipped > 0) status += " Cues of " + plural(r.cuesSkipped, "track") + " not saved: the export has no .EXT analysis file for them. Analyse them in rekordbox 6 or later and export again.";
             } catch (Exception e) {
@@ -232,7 +264,12 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
 
     // ------------------------------------------------------------------ click and screen off
 
-    private static final long[] VIBRATION_MS = { 0, 0, 10, 25 };
+    /**
+     * Light and Strong. The motor's line comes on about 5 ms late, and below some 25 ms the motor does not get
+     * going. Keep them short: after pulses of 300 ms and more the Y1's motor was seen to jam until tapped.
+     */
+    private static final long[] VIBRATION_MS = { 0, 0, 35, 60 };
+    private static final long VIBRATION_GAP_MS = 35; // so a fast spin ticks and does not buzz
     private final ClickSound clicks = new ClickSound(); // a sound is made on first use only
     private long lastTick;
     private boolean blank;
@@ -241,7 +278,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
     @Override public void tick() {
         int mode = deck.prefs.wheelClick();
         long now = SystemClock.uptimeMillis();
-        if (mode == Prefs.CLICK_OFF || now - lastTick < 30) return; // fast spins stay quiet
+        if (mode == Prefs.CLICK_OFF || now - lastTick < (mode == Prefs.CLICK_SOUND ? 30 : VIBRATION_MS[mode] + VIBRATION_GAP_MS)) return; // fast spins stay quiet
         lastTick = now;
         if (mode == Prefs.CLICK_SOUND) {
             clicks.play(deck.prefs.clickSound(), deck.prefs.clickLevel());
@@ -275,15 +312,43 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
     private void setBlank(boolean on) {
         blank = on;
         WindowManager.LayoutParams lp = getWindow().getAttributes();
-        lp.screenBrightness = on ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF : Prefs.BRIGHT_LEVELS[deck.prefs.brightness()];
+        float level = Prefs.BRIGHT_LEVELS[deck.prefs.brightness()];
+        lp.screenBrightness = on ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF : dimmed ? Math.min(level, DIM_LEVEL) : level;
         getWindow().setAttributes(lp);
         view.setBlank(on);
         stayOnChanged();
     }
 
+    // Dim after: the backlight is the biggest draw while the screen is on, so it goes down to 10% when nobody
+    // touches the player for a while; any button or the wheel brings it back (and the press still acts).
+    private static final float DIM_LEVEL = 0.1f;
+    private boolean dimmed;
+    private final Runnable dimNow = () -> {
+        if (blank || dimmed) return;
+        dimmed = true;
+        view.setDimmed(true);
+        setBlank(false);
+    };
+
+    /** A button or the wheel: full brightness, and the dim and auto power-off timers start again. */
+    private void touched() {
+        main.removeCallbacks(dimNow);
+        if (dimmed) {
+            dimmed = false;
+            view.setDimmed(false);
+            if (!blank) setBlank(false);
+        }
+        int ms = Prefs.DIM_MS[deck.prefs.dimAfter()];
+        if (ms > 0) main.postDelayed(dimNow, ms);
+        if (player == null || !player.playing()) AutoOff.touched(this);
+    }
+
     private final BroadcastReceiver powerChange = new BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, Intent i) {
-            stayOn(Intent.ACTION_POWER_CONNECTED.equals(i.getAction()));
+            boolean on = Intent.ACTION_POWER_CONNECTED.equals(i.getAction());
+            if (!on) AutoOff.arm(c); // unplugged: the time paused counts from now
+            stayOn(on);
+            view.powerChanged(on);
         }
     };
 
@@ -303,7 +368,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
     /** Settings, Brightness: set for this window only, so the Y1's other screens keep theirs. */
     @Override public android.content.Context context() { return this; }
 
-    @Override public void brightnessChanged() { if (!blank) setBlank(false); }
+    @Override public void brightnessChanged() { touched(); if (!blank) setBlank(false); }
 
     private AudioManager audio() { return (AudioManager) getSystemService(AUDIO_SERVICE); }
     @Override public int volume() { return audio().getStreamVolume(AudioManager.STREAM_MUSIC); }
@@ -342,6 +407,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
+        if (e.getAction() == KeyEvent.ACTION_DOWN) touched();
         if (blank && wakeFrom(e)) return true;
         if (code == swallowUp) {
             if (e.getAction() == KeyEvent.ACTION_UP) swallowUp = -1;
@@ -399,6 +465,7 @@ public final class DeckActivity extends Activity implements PlayerService.Listen
         if ((e.getSource() & InputDevice.SOURCE_CLASS_POINTER) != 0 && e.getAction() == MotionEvent.ACTION_SCROLL) {
             float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
             if (v != 0) {
+                touched();
                 int code = v < 0 ? Button.SCROLL_DOWN : Button.SCROLL_UP;
                 if (setup != null && deck.top() == setup) { setup.learn(code); return true; }
                 Button b = deck.prefs.button(code);

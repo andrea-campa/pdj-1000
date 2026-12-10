@@ -19,5 +19,8 @@ public final class Playlist {
         this.name = name;
     }
 
+    /** A playlist made on the player, shown until the export has it. */
+    public static Playlist made(int id, String name) { return new Playlist(id, 0, 0, false, name); }
+
     @Override public String toString() { return name; }
 }

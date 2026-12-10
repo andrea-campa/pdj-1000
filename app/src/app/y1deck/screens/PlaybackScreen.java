@@ -9,7 +9,7 @@ import app.y1deck.Prefs;
 import app.y1deck.ui.ListScreen;
 import app.y1deck.ui.Row;
 
-/** How the music plays on: shuffle, repeat, sleep timer and so on. Opened from Home and from the Deck menu. */
+/** How the music plays on: shuffle, repeat, sleep timer and so on. Opened from Settings and from the Deck menu. */
 public final class PlaybackScreen extends ListScreen {
     public PlaybackScreen(Deck deck) { super(deck); }
 
@@ -35,7 +35,6 @@ public final class PlaybackScreen extends ListScreen {
         rows.add(new Row.Value("Next track", () -> Prefs.NEXT_LABELS, () -> p.autoNext() ? 1 : 0, v -> p.autoNext(v == 1), null));
         rows.add(new Row.Value("Start at", () -> Prefs.START_LABELS, p::startAt, p::startAt, null));
         rows.add(new Row.Value("Play on connect", () -> Prefs.OFF_ON, () -> p.playOnConnect() ? 1 : 0, v -> p.playOnConnect(v == 1), null));
-        rows.add(new Row.Message("Next track: what happens when a track ends.\nStart at the first memory cue works like auto cue on a CDJ; tracks without one start at the beginning.\nPlay on connect starts the music when headphones are plugged in or Bluetooth ones connect."));
         return rows;
     }
 

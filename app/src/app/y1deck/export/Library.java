@@ -22,10 +22,13 @@ public final class Library {
     private final Map<Integer, Track> byId = new HashMap<Integer, Track>();
     private final Map<String, Track> byPath = new HashMap<String, Track>();
 
+    private final List<Playlist> topLevel;
+
     Library(File root, List<Track> tracks, List<Playlist> playlists, List<Tag> tagCategories, List<SortKey> sortKeys) {
         this.root = root;
         this.tracks = Collections.unmodifiableList(tracks);
-        this.playlists = Collections.unmodifiableList(playlists);
+        this.topLevel = new ArrayList<Playlist>(playlists);
+        this.playlists = Collections.unmodifiableList(topLevel);
         this.tagCategories = Collections.unmodifiableList(tagCategories);
         this.sortKeys = Collections.unmodifiableList(sortKeys);
         for (Track t : tracks) {
@@ -35,6 +38,21 @@ public final class Library {
     }
 
     public Track track(int id) { return byId.get(id); }
+
+    /** A playlist made on the player goes first in the top level, as rekordbox puts a new one. */
+    public void addPlaylist(Playlist p) { topLevel.add(0, p); }
+
+    /** The playlist with this id anywhere in the tree, or null. */
+    public Playlist playlist(int id) { return find(playlists, id); }
+
+    private static Playlist find(List<Playlist> list, int id) {
+        for (Playlist p : list) {
+            if (p.id == id) return p;
+            Playlist in = find(p.children, id);
+            if (in != null) return in;
+        }
+        return null;
+    }
     public Track trackAt(String filePath) { return byPath.get(filePath); }
 
     public List<Tag> allTags() {

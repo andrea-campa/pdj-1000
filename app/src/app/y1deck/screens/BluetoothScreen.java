@@ -38,10 +38,7 @@ public final class BluetoothScreen extends ListScreen implements Bt.Listener {
         }
         boolean on = bt.on();
         rows.add(new Row.Toggle(bt.switching() ? (on ? "Turning off…" : "Turning on…") : "Bluetooth", on, () -> { if (!bt.switching()) bt.setOn(!bt.on()); }));
-        if (!on) {
-            rows.add(new Row.Message("Turn it on to play through Bluetooth earbuds or a speaker. The Y1 sends music to one at a time."));
-            return rows;
-        }
+        if (!on) return rows;
         rows.add(new Row.Section("Your devices"));
         List<BluetoothDevice> paired = bt.paired();
         if (paired.isEmpty()) rows.add(new Row.Message("Nothing paired yet."));
@@ -55,11 +52,11 @@ public final class BluetoothScreen extends ListScreen implements Bt.Listener {
         for (BluetoothDevice d : found) {
             boolean busy = bt.isPairing(d);
             rows.add(new Row.Nav("bt", Bt.name(d), busy ? "Pairing…" : "Centre to pair", null, () -> {
-                if (!bt.isPairing(d) && !bt.pair(d)) deck.toast("Couldn't pair " + Bt.name(d));
+                if (!bt.isPairing(d)) bt.pair(d, () -> deck.toast("Couldn't pair " + Bt.name(d)));
             }));
         }
         if (searching && found.isEmpty()) rows.add(new Row.Message("Looking for devices nearby…"));
-        if (!searching && found.isEmpty()) rows.add(new Row.Message("Put the earbuds in pairing mode first: on most, hold the button on the case until a light flashes. Then search."));
+        if (!searching && found.isEmpty()) rows.add(new Row.Message("Put the earbuds in pairing mode first, then search."));
         return rows;
     }
 }

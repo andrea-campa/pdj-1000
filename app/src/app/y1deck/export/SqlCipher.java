@@ -32,7 +32,7 @@ public final class SqlCipher {
     private static final int KDF_ROUNDS = 256000, HMAC_KDF_ROUNDS = 2, KEY = 32;
     private static final byte[] HEADER = "SQLite format 3\0".getBytes(Charset.forName("US-ASCII"));
 
-    /** rekordbox's Device Library Plus passphrase, XOR'd with a phrase so it is not in the source as text. */
+    /** rekordbox's Device Library Plus passphrase, XOR'd with a phrase so it is not in the source as text. The phrase is the app's old name and has to stay. */
     private static final String MASKED =
             "2b094720010d1914195d55534b13420419591115180d134b551d1c59030d0734531330170109584a55540e1e1746130e1544500b5a17180316021e000d023542";
     private static final byte[] MASK = "Y1 Deck reads rekordbox exports".getBytes(Charset.forName("US-ASCII"));

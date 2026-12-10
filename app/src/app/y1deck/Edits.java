@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 
 import app.y1deck.export.Cue;
 import app.y1deck.export.Library;
+import app.y1deck.export.Playlist;
 import app.y1deck.export.Track;
 import app.y1deck.export.WriteBack;
 
@@ -55,7 +56,168 @@ public final class Edits {
         }
     }
 
-    public int count() { return root.length(); }
+    /** Edited tracks, plus tracks added to playlists. */
+    public int count() {
+        JSONObject pl = root.optJSONObject(PLAYLISTS);
+        JSONArray adds = pl == null ? null : pl.optJSONArray("adds");
+        return root.length() - (pl == null ? 0 : 1) + (adds == null ? 0 : adds.length());
+    }
+
+    // ------------------------------------------------------------------ playlists
+    //
+    // Under one key that is never a path: {"made": {"n1": {"name": "...", "id": 123}}, "adds": [{"to": "e:5" or "n:n1",
+    // "name": "Warm-up", "path": "/Contents/...", "done": true}], "last": "e:5", "next": 2}. "id" is the playlist's id in
+    // the export once saved; "done" marks adds already in the export. They stay laid over the playlists read from
+    // export.pdb, which the player does not rewrite, until a new export from rekordbox has them.
+
+    private static final String PLAYLISTS = "#playlists";
+    /** Playlists made on the player by key, as laid over the library. */
+    private final java.util.Map<String, Playlist> made = new java.util.HashMap<String, Playlist>();
+
+    private JSONObject playlists() throws JSONException {
+        JSONObject pl = root.optJSONObject(PLAYLISTS);
+        if (pl == null) { pl = new JSONObject(); root.put(PLAYLISTS, pl); }
+        if (pl.optJSONObject("made") == null) pl.put("made", new JSONObject());
+        if (pl.optJSONArray("adds") == null) pl.put("adds", new JSONArray());
+        return pl;
+    }
+
+    /** "e:<id>" for a playlist of the export, "n:<key>" for one made here. */
+    public String key(Playlist p) {
+        for (java.util.Map.Entry<String, Playlist> e : made.entrySet()) if (e.getValue() == p) return "n:" + e.getKey();
+        return "e:" + p.id;
+    }
+
+    /** The playlist tracks were last added to, or null. */
+    public Playlist lastPlaylist(Library lib) {
+        JSONObject pl = root.optJSONObject(PLAYLISTS);
+        return pl == null ? null : resolve(lib, pl.optString("last", null));
+    }
+
+    private Playlist resolve(Library lib, String key) {
+        if (key == null || lib == null) return null;
+        if (key.startsWith("n:")) return made.get(key.substring(2));
+        try { return key.startsWith("e:") ? lib.playlist(Integer.parseInt(key.substring(2))) : null; } catch (NumberFormatException e) { return null; }
+    }
+
+    /** Adds the track to the playlist here and for the next save; false when it is in it already. */
+    public boolean addToPlaylist(Playlist p, Track t) {
+        if (p.tracks.contains(t)) return false;
+        try {
+            JSONObject pl = playlists();
+            String key = key(p);
+            pl.getJSONArray("adds").put(new JSONObject().put("to", key).put("name", p.name).put("path", t.filePath));
+            pl.put("last", key);
+            p.tracks.add(t);
+            write();
+        } catch (JSONException e) {
+            return false;
+        }
+        return true;
+    }
+
+    /** A new, empty playlist, first in the top level. */
+    public Playlist newPlaylist(Library lib, String name) {
+        try {
+            JSONObject pl = playlists();
+            int n = pl.optInt("next", 1);
+            pl.put("next", n + 1);
+            String key = "p" + n;
+            pl.getJSONObject("made").put(key, new JSONObject().put("name", name));
+            Playlist p = Playlist.made(-n, name);
+            made.put(key, p);
+            lib.addPlaylist(p);
+            write();
+            return p;
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    /** Lays the playlists made here and the added tracks over a freshly read library. */
+    private void applyPlaylists(Library lib) {
+        made.clear();
+        JSONObject pl = root.optJSONObject(PLAYLISTS);
+        if (pl == null) return;
+        JSONObject m = pl.optJSONObject("made");
+        if (m != null) {
+            for (Iterator<String> it = m.keys(); it.hasNext(); ) {
+                String key = it.next();
+                JSONObject o = m.optJSONObject(key);
+                if (o == null) continue;
+                String name = o.optString("name");
+                Playlist inExport = o.has("id") ? lib.playlist(o.optInt("id")) : null;
+                if (inExport != null && inExport.name.equals(name)) { made.put(key, inExport); continue; } // a new export has it
+                Playlist p = Playlist.made(-1 - made.size(), name);
+                made.put(key, p);
+                lib.addPlaylist(p);
+            }
+        }
+        JSONArray adds = pl.optJSONArray("adds");
+        for (int i = 0; adds != null && i < adds.length(); i++) {
+            JSONObject a = adds.optJSONObject(i);
+            if (a == null) continue;
+            Playlist p = resolve(lib, a.optString("to"));
+            Track t = lib.trackAt(a.optString("path"));
+            if (p != null && t != null && !p.tracks.contains(t)) p.tracks.add(t);
+        }
+    }
+
+    /** The playlist changes not yet in the export. */
+    public WriteBack.PlaylistChanges playlistsForWriteBack() {
+        WriteBack.PlaylistChanges c = new WriteBack.PlaylistChanges();
+        JSONObject pl = root.optJSONObject(PLAYLISTS);
+        if (pl == null) return c;
+        JSONObject m = pl.optJSONObject("made");
+        for (Iterator<String> it = m == null ? null : m.keys(); it != null && it.hasNext(); ) {
+            String key = it.next();
+            JSONObject o = m.optJSONObject(key);
+            if (o == null) continue;
+            WriteBack.NewPlaylist n = new WriteBack.NewPlaylist(key, o.optString("name"));
+            n.id = o.optLong("id", -1);
+            c.made.add(n); // saved ones too: adds to them need their id, and the write skips them
+        }
+        JSONArray adds = pl.optJSONArray("adds");
+        for (int i = 0; adds != null && i < adds.length(); i++) {
+            JSONObject a = adds.optJSONObject(i);
+            if (a == null || a.optBoolean("done")) continue;
+            String to = a.optString("to");
+            int id = 0;
+            try { if (to.startsWith("e:")) id = Integer.parseInt(to.substring(2)); } catch (NumberFormatException ignored) {}
+            c.adds.add(new WriteBack.PlaylistAdd(a.optString("path"), id, to.startsWith("n:") ? to.substring(2) : null, a.optString("name")));
+        }
+        if (c.adds.isEmpty()) {
+            boolean unsaved = false;
+            for (WriteBack.NewPlaylist n : c.made) unsaved |= n.id <= 0;
+            if (!unsaved) c.made.clear();
+        }
+        return c;
+    }
+
+    /** After a successful write-back: playlists made here have their export ids, and those adds are done. */
+    public void playlistsWritten(WriteBack.PlaylistChanges c) {
+        JSONObject pl = root.optJSONObject(PLAYLISTS);
+        if (pl == null || c.isEmpty()) return;
+        try {
+            JSONObject m = pl.optJSONObject("made");
+            for (WriteBack.NewPlaylist n : c.made) {
+                JSONObject o = m == null ? null : m.optJSONObject(n.key);
+                if (o != null && n.id > 0) o.put("id", n.id);
+            }
+            JSONArray adds = pl.optJSONArray("adds");
+            for (WriteBack.PlaylistAdd w : c.adds) {
+                if (!w.written) continue;
+                String to = w.newKey != null ? "n:" + w.newKey : "e:" + w.exportId;
+                for (int i = 0; adds != null && i < adds.length(); i++) {
+                    JSONObject a = adds.optJSONObject(i);
+                    if (a != null && !a.optBoolean("done") && to.equals(a.optString("to")) && w.path.equals(a.optString("path"))) { a.put("done", true); break; }
+                }
+            }
+            write();
+        } catch (JSONException ignored) {
+            // values are primitives: cannot fail
+        }
+    }
 
     /**
      * Applies stored rating, colour, comment and plays to the freshly read library. My Tags stored
@@ -63,6 +225,7 @@ public final class Edits {
      */
     public void apply(Library lib) {
         dropTags();
+        applyPlaylists(lib);
         for (Iterator<String> it = root.keys(); it.hasNext(); ) {
             String path = it.next();
             Track t = lib.trackAt(path);

@@ -28,6 +28,9 @@ import java.util.List;
  *    already has (same slot and time), so a recolour on the player stays on the player;
  *  - grid adjust: the offset in the beat grid of ANLZ0000.DAT where Pioneer's players keep it
  *    ({@link BeatGrid}), with a higher analysisDataUpdateCount. Not yet checked against rekordbox;
+ *  - playlists: new playlists and tracks added to playlists, in the playlist and playlist_content
+ *    tables, as rekordbox's own Devices tree writes them (a new playlist takes the largest id + 1
+ *    and goes first in the top level; a track is appended). Tested by the user in rekordbox;
  *  - AutomaticSync="0" in playlists3*.sync, or rekordbox exports to the card as soon as it is
  *    plugged in and overwrites everything written here (only when a run changed something).
  *
@@ -82,8 +85,34 @@ public final class WriteBack {
         public TrackEdit(String path) { this.path = path; }
     }
 
+    /** A playlist made on the player. {@code id} is set once it is in the export. */
+    public static final class NewPlaylist {
+        public final String key, name;
+        public long id = -1;
+        public NewPlaylist(String key, String name) { this.key = key; this.name = name; }
+    }
+
+    /**
+     * A track added to a playlist: one of the export's ({@code exportId}, with its name to check it
+     * is the same playlist in exportLibrary.db) or one made on the player ({@code newKey}).
+     */
+    public static final class PlaylistAdd {
+        public final String path, newKey, name;
+        public final int exportId;
+        public boolean written;
+        public PlaylistAdd(String path, int exportId, String newKey, String name) { this.path = path; this.exportId = exportId; this.newKey = newKey; this.name = name; }
+    }
+
+    public static final class PlaylistChanges {
+        public final List<NewPlaylist> made = new ArrayList<NewPlaylist>();
+        public final List<PlaylistAdd> adds = new ArrayList<PlaylistAdd>();
+        public boolean isEmpty() { return made.isEmpty() && adds.isEmpty(); }
+    }
+
     public static final class Result {
         public int tracks, infoChanged, cuesChanged, gridsChanged, plays, notInExport;
+        /** Playlists made and tracks added; adds whose playlist or track is not in exportLibrary.db. */
+        public int playlistsMade, playlistAdds, playlistMissing;
         /** Tracks whose cues could not be saved: their analysis files are missing, or there is no .EXT to hold the cue lists. */
         public int cuesSkipped;
     }
@@ -130,6 +159,11 @@ public final class WriteBack {
     public static File database(File root) { return new File(root, "PIONEER/rekordbox/exportLibrary.db"); }
 
     public static Result run(File root, List<TrackEdit> edits, File work, Opener opener, KeyCache cache, Progress progress)
+            throws IOException, GeneralSecurityException {
+        return run(root, edits, null, work, opener, cache, progress);
+    }
+
+    public static Result run(File root, List<TrackEdit> edits, PlaylistChanges playlists, File work, Opener opener, KeyCache cache, Progress progress)
             throws IOException, GeneralSecurityException {
         File db = database(root);
         if (!db.isFile()) {
@@ -181,7 +215,7 @@ public final class WriteBack {
                         history = d.query("SELECT coalesce(max(history_id), 0) + 1 FROM history");
                         long seq = d.query("SELECT coalesce(max(sequenceNo), 0) + 1 FROM history");
                         d.update("INSERT INTO history (history_id, sequenceNo, name, attribute, history_id_parent) VALUES (?, ?, ?, 0, 0)",
-                                history, seq, "Y1 Deck");
+                                history, seq, "PDJ-1000");
                         playNo = d.query("SELECT coalesce(max(sequenceNo), 0) FROM history_content WHERE history_id = ?", history);
                     }
                     for (int i = 0; i < e.newPlays; i++) {
@@ -197,6 +231,7 @@ public final class WriteBack {
                     d.update("UPDATE content SET hasModified = 1, analysisDataUpdateCount = coalesce(analysisDataUpdateCount, 0) + 1 WHERE path = ?", path);
                 }
             }
+            if (playlists != null && !playlists.isEmpty()) writePlaylists(d, playlists, r);
         } finally {
             d.close();
         }
@@ -204,7 +239,7 @@ public final class WriteBack {
         if (plainWal.length() > 0) throw new IOException("The database was not written out fully");
         putHeader(plain, 18, modes);
 
-        boolean wrote = r.infoChanged > 0 || r.plays > 0 || !plans.isEmpty();
+        boolean wrote = r.infoChanged > 0 || r.plays > 0 || r.playlistsMade > 0 || r.playlistAdds > 0 || !plans.isEmpty();
         if (wrote) {
             progress.step("Saving the export");
             File tmp = new File(db.getPath() + ".y1tmp");
@@ -232,6 +267,46 @@ public final class WriteBack {
         if (wrote) turnOffAutomaticSync(root); // a run that changed nothing leaves the card as it was
         clean(plain, verify);
         return r;
+    }
+
+    private static final int FOLDER = 1;
+
+    /**
+     * New playlists first (largest id + 1, first in the top level, the others moved down one), then
+     * the added tracks, each appended to its playlist unless it is in it already. A playlist made
+     * here before, in a run whose result was not recorded, is found by its name and reused.
+     */
+    private static void writePlaylists(Database d, PlaylistChanges c, Result r) throws IOException {
+        for (NewPlaylist n : c.made) {
+            if (n.id > 0 && d.query("SELECT playlist_id FROM playlist WHERE playlist_id = ?", n.id) > 0) continue;
+            long id = d.query("SELECT playlist_id FROM playlist WHERE name = ? AND coalesce(playlist_id_parent, 0) = 0 AND coalesce(attribute, 0) != ? ORDER BY playlist_id DESC", n.name, FOLDER);
+            if (id <= 0) {
+                id = d.query("SELECT coalesce(max(playlist_id), 0) + 1 FROM playlist");
+                d.update("UPDATE playlist SET sequenceNo = sequenceNo + 1 WHERE coalesce(playlist_id_parent, 0) = 0");
+                d.update("INSERT INTO playlist (playlist_id, sequenceNo, name, image_id, attribute, playlist_id_parent) VALUES (?, 0, ?, NULL, 0, 0)", id, n.name);
+                r.playlistsMade++;
+            }
+            n.id = id;
+        }
+        for (PlaylistAdd a : c.adds) {
+            long list = -1;
+            if (a.newKey != null) {
+                for (NewPlaylist n : c.made) if (n.key.equals(a.newKey)) list = n.id;
+            } else {
+                list = d.query("SELECT playlist_id FROM playlist WHERE playlist_id = ? AND name = ?", a.exportId, a.name);
+                if (list <= 0 && d.query("SELECT count(*) FROM playlist WHERE name = ? AND coalesce(attribute, 0) != ?", a.name, FOLDER) == 1)
+                    list = d.query("SELECT playlist_id FROM playlist WHERE name = ? AND coalesce(attribute, 0) != ?", a.name, FOLDER);
+            }
+            String path = rowPath(d, a.path);
+            if (list <= 0 || path == null) { r.playlistMissing++; continue; }
+            long content = d.query("SELECT content_id FROM content WHERE path = ?", path);
+            if (d.query("SELECT count(*) FROM playlist_content WHERE playlist_id = ? AND content_id = ?", list, content) == 0) {
+                d.update("INSERT INTO playlist_content (playlist_id, content_id, sequenceNo) SELECT ?, ?, coalesce(max(sequenceNo), 0) + 1 FROM playlist_content WHERE playlist_id = ?",
+                        list, content, list);
+                r.playlistAdds++;
+            }
+            a.written = true;
+        }
     }
 
     private static AnlzPlan planFor(List<AnlzPlan> plans, TrackEdit e) {

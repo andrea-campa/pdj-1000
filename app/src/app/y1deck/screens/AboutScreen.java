@@ -53,7 +53,7 @@ public final class AboutScreen extends ListScreen {
         rows.add(new Row.Field("Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"));
         String version = "";
         try { version = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception ignored) {}
-        rows.add(new Row.Field("Y1 Deck", version));
+        rows.add(new Row.Field("PDJ-1000", version));
 
         rows.add(new Row.Section("Storage"));
         Library lib = deck.library();
@@ -77,7 +77,6 @@ public final class AboutScreen extends ListScreen {
         }
         long up = SystemClock.elapsedRealtime() / 1000;
         rows.add(new Row.Field("Up for", up / 3600 + " h " + String.format(Locale.ROOT, "%02d", up / 60 % 60) + " min"));
-        rows.add(new Row.Message("CPU, memory and battery update every second."));
         return rows;
     }
 

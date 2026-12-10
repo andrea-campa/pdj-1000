@@ -10,3 +10,6 @@ helper/signing/
 *.jks
 
 .DS_Store
+
+# Python
+__pycache__/

@@ -49,6 +49,13 @@ public final class Eq {
         para.add(new Band(1000, 0, 1, BELL));
     }
 
+    /** On and not flat: a flat curve changes nothing, so the effect is left off and costs no processing. */
+    public boolean active() {
+        if (!on) return false;
+        for (float g : bandGains()) if (g != 0) return true;
+        return false;
+    }
+
     public int[] gains() { return preset == CUSTOM ? custom : PRESETS[preset]; }
 
     public static double curve(int[] g, double f) {
@@ -118,14 +125,15 @@ public final class Eq {
     public void apply(Equalizer fx) {
         if (fx == null) return;
         try {
+            boolean active = active();
             short n = fx.getNumberOfBands();
             short[] range = fx.getBandLevelRange(); // millibels
             for (short i = 0; i < n; i++) {
                 double fc = fx.getCenterFreq(i) / 1000.0; // milliHertz
-                int mb = on ? (int) Math.round(played(fc) * 100) : 0;
+                int mb = active ? (int) Math.round(played(fc) * 100) : 0;
                 fx.setBandLevel(i, (short) Math.max(range[0], Math.min(range[1], mb)));
             }
-            fx.setEnabled(on);
+            fx.setEnabled(active);
         } catch (RuntimeException e) {
             // the effect went away (another app took it, or the player was released)
         }

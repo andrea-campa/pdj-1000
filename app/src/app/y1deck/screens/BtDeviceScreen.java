@@ -24,7 +24,14 @@ public final class BtDeviceScreen extends ListScreen implements Bt.Listener {
 
     @Override public String title() { return Bt.name(dev); }
 
-    @Override public void onShow() { bt.listen(this); super.onShow(); }
+    private boolean placed;
+
+    /** Opens on Connect or Disconnect, not on the Status line above it. */
+    @Override public void onShow() {
+        bt.listen(this);
+        super.onShow();
+        if (!placed) { placed = true; select(1); }
+    }
 
     @Override public void onHide() { bt.listen(null); }
 
@@ -39,11 +46,10 @@ public final class BtDeviceScreen extends ListScreen implements Bt.Listener {
         rows.add(new Row.Field("Status", bt.stateText(dev)));
         if (bt.connected(dev)) rows.add(new Row.Action("Disconnect", null, Row.Action.NORMAL, () -> bt.disconnect(dev)));
         else if (bt.isConnecting(dev)) rows.add(new Row.Action("Disconnect", null, Row.Action.DISABLED, () -> {}));
-        else rows.add(new Row.Action("Connect", null, Row.Action.NORMAL, () -> { if (!bt.connect(dev)) deck.toast("Couldn't connect, try again"); }));
+        else rows.add(new Row.Action("Connect", null, Row.Action.NORMAL, () -> bt.connect(dev, () -> deck.toast("Couldn't connect, try again"))));
         rows.add(confirm
                 ? new Row.Action("Press Centre again to forget", null, Row.Action.DANGER, () -> { bt.forget(dev); deck.back(); })
                 : new Row.Action("Forget this device", null, Row.Action.DANGER, () -> { confirm = true; refresh(); }));
-        rows.add(new Row.Message("Forget it to pair it again from scratch, for example after resetting the earbuds."));
         return rows;
     }
 }
