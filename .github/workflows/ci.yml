@@ -48,7 +48,7 @@ jobs:
         run: app/test/run.sh
 
       - name: API 17 check
-        run: "$ANDROID_HOME/cmdline-tools/latest/bin/lint" --check NewApi --exitcode --sources app/src --classpath app/build/classes --resources app/res app
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/lint --check NewApi --exitcode --sources app/src --classpath app/build/classes --resources app/res app
 
       - name: Python dependencies
         run: python3 -m pip install --disable-pip-version-check pillow
