@@ -1,6 +1,6 @@
-import app.y1deck.export.Cue;
-import app.y1deck.export.SqlCipher;
-import app.y1deck.export.WriteBack;
+import app.ydj1000.export.Cue;
+import app.ydj1000.export.SqlCipher;
+import app.ydj1000.export.WriteBack;
 
 import java.io.File;
 import java.io.IOException;
@@ -24,7 +24,7 @@ public final class WriteBackCheck {
         e.newPlays = Integer.parseInt(a[6]);
         if (a.length > 7) {
             e.analysis = new File(a[7]);
-            e.cues = new ArrayList<Cue>(app.y1deck.export.Analysis.read(e.analysis).cues);
+            e.cues = new ArrayList<Cue>(app.ydj1000.export.Analysis.read(e.analysis).cues);
             add(e.cues, new Cue(0, 1000, -1, "Y1 memory", Cue.DEFAULT_MEMORY));
             // hot cues C to H, one second apart, in the player's colours (Ui.CUE_COLORS)
             int[] colors = { 0xFF2EC4C9, 0xFF3D7FF2, 0xFF9D63F2, 0xFFF35FB0, 0xFFF59331, 0xFFEBCB2F };

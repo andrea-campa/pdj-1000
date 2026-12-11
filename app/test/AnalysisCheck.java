@@ -1,5 +1,5 @@
-import app.y1deck.export.Analysis;
-import app.y1deck.export.Cue;
+import app.ydj1000.export.Analysis;
+import app.ydj1000.export.Cue;
 
 import java.io.File;
 import java.nio.ByteBuffer;

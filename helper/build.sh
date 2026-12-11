@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/pdj1000helper.apk, signed with Android's public platform test key, which the Y1's firmware uses.
+# Builds build/ydj1000helper.apk, signed with Android's public platform test key, which the Y1's firmware uses.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -35,6 +35,6 @@ mkdir -p "$OUT/classes" "$OUT/dex"
     "$BT/d8" --release --min-api 17 --lib "$JAR" --output ../dex @../classes.txt)
 (cd "$OUT/dex" && zip -q "$OUT/unsigned.apk" classes.dex)
 "$BT/zipalign" -p -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
-"$BT/apksigner" sign --key "$KEY/platform.pk8" --cert "$KEY/platform.x509.pem" --min-sdk-version 17 --out "$OUT/pdj1000helper.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --min-sdk-version 17 "$OUT/pdj1000helper.apk"
-echo "Built $OUT/pdj1000helper.apk"
+"$BT/apksigner" sign --key "$KEY/platform.pk8" --cert "$KEY/platform.x509.pem" --min-sdk-version 17 --out "$OUT/ydj1000helper.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --min-sdk-version 17 "$OUT/ydj1000helper.apk"
+echo "Built $OUT/ydj1000helper.apk"

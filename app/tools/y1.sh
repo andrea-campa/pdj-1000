@@ -1,22 +1,26 @@
 #!/bin/bash
-# Drives the Y1 from the Mac while testing PDJ-1000.
+# Drives the Y1 from the Mac while testing YDJ-1000.
 #
 #   app/tools/y1.sh keys "ring d2 c"     open the quick menu, move two items, use one
-#   app/tools/y1.sh keys "wake d3 c"     wake the screen if it is off, then 3 wheel steps and Centre
+#   app/tools/y1.sh keys "hm d8 c"       Home, 8 rows down, open it
 #   app/tools/y1.sh shot /tmp/s.png      screenshot to the Mac
+#   app/tools/y1.sh raw "wake d3 c"      the same through the keypad device (see below)
 #
-# Each press is written straight to the keypad device with sendevent, which is a small
-# native binary; `input keyevent` starts a Dalvik VM for every key on this player, about
-# 0.6 s each. Presses are then paced from the Mac, because the player needs time between
-# them or it does something else:
-#   - 4 or more wheel steps inside half a second are a fast spin, and each moves 2 rows
-#     (3 after a second), so a burst lands somewhere you did not ask for;
-#   - a step sent right behind Centre arrives before the page that Centre opened is ready.
-# Wheel steps are 0.2 s apart and Centre or Menu 0.3 s, which keeps a step to one row and
-# gives each screen time to appear. Codes are the key layout's (mtk-kpd.kl): 108 DPAD_DOWN
-# (wheel clockwise), 103 DPAD_UP, 232 DPAD_CENTER (Centre), 158 BACK (Menu), 116 POWER.
+# keys sends the whole sequence in one broadcast (one `am` call, about 0.6 s), and the app
+# runs it straight into its own key handlers: 30 ms a wheel step, 120 ms after Centre or
+# Menu. Nothing goes through the touch ring, so a long run of steps is never read as a
+# fast spin. Only a sender with android.permission.DUMP can send it: adb's shell has it,
+# apps can't get it. The app must be in front. The script waits until the run is done.
+#   d, d12, u, u3   wheel steps         c     Centre        ring   hold Centre (quick menu)
+#   m   Menu        hm  hold Menu (Home) p, n  Previous, Next  hp, hn  held
+#   hc  hold Centre on the open ring     play  Play/Pause     w500   wait 500 ms
 #
-# Steps, in one string:
+# raw writes each press to the keypad device with sendevent, for testing the real input
+# path (wheel acceleration, holds, the screen off). Presses are paced from the Mac: 4 or
+# more wheel steps inside half a second are a fast spin, so steps go 0.18 s apart (4 steps
+# then span 0.54 s) and Centre or Menu 0.2 s. Codes are the key layout's (mtk-kpd.kl):
+# 108 DPAD_DOWN (wheel clockwise), 103 DPAD_UP, 232 DPAD_CENTER (Centre), 158 BACK (Menu),
+# 116 POWER. raw steps:
 #   d, d3, u, u2   one wheel step, or that many
 #   c              Centre            m   Menu (back)
 #   h<key><secs>   hold, as in hc1.2 or hm0.8
@@ -27,8 +31,9 @@ set -euo pipefail
 
 DEV=${Y1_KEY_DEV:-/dev/input/event0}
 ADB=${ADB:-adb}
-STEP_GAP=${Y1_STEP_GAP:-0.2}   # between wheel steps: fewer than 4 per 0.5 s, so no fast spin
-ACT_GAP=${Y1_ACT_GAP:-0.3}     # after Centre or Menu: let the page it opened be ready
+STEP_GAP=${Y1_STEP_GAP:-0.18}  # between wheel steps: 4 steps span over 0.5 s, so no fast spin
+ACT_GAP=${Y1_ACT_GAP:-0.2}     # after Centre or Menu: let the page it opened be ready
+PKG=${Y1_PKG:-app.ydj1000}
 [[ "$DEV" =~ ^/dev/input/event[0-9]+$ ]] || { echo "y1: Y1_KEY_DEV must be /dev/input/eventN" >&2; exit 2; }
 [ -x "$ADB" ] || command -v "$ADB" >/dev/null || { echo "y1: adb not found: $ADB" >&2; exit 2; }
 
@@ -84,7 +89,7 @@ validate() {
     done
 }
 
-keys() {
+raw() {
     local step n k seconds i
     validate "$1"
     for step in $1; do
@@ -101,6 +106,28 @@ keys() {
     done
 }
 
+# one broadcast; the app runs the steps itself (Deck.runKeys)
+keys() {
+    local step ms=0 n
+    for step in $1; do
+        case "$step" in
+            d|u) ms=$((ms + 30)) ;;
+            d*|u*) n=${step:1}
+                case "$n" in *[!0-9]*) echo "y1: '$step' takes a count, as in d3" >&2; exit 2 ;; esac
+                ms=$((ms + 30 * n)) ;;
+            c|m|hm|p|n|hp|hn|play) ms=$((ms + 120)) ;;
+            ring|hc) ms=$((ms + 650)) ;;
+            w*) n=${step:1}
+                case "$n" in ''|*[!0-9]*) echo "y1: '$step' takes milliseconds, as in w500" >&2; exit 2 ;; esac
+                ms=$((ms + n)) ;;
+            *) echo "y1: unknown step '$step' (d, u, c, ring, hc, m, hm, p, n, hp, hn, play, w<ms>)" >&2; exit 2 ;;
+        esac
+    done
+    local wire; wire=$(printf '%s' "$1" | tr -s ' \t' ',,') # the Y1's am splits an extra at spaces
+    $ADB shell "am broadcast -a $PKG.KEYS --es keys $wire" | grep -q 'Broadcast completed' || { echo "y1: the broadcast was not delivered" >&2; exit 1; }
+    sleep "$(awk -v ms="$ms" 'BEGIN { printf "%.2f", ms / 1000 + 0.25 }')" # let the run and its last frame finish
+}
+
 shot() {
     local to=${1:-/tmp/y1.png}
     # adbd on firmware 3.1.2 has no exec-out, so this is the two-step it does support
@@ -111,6 +138,7 @@ shot() {
 
 case "${1:-}" in
     keys) shift; keys "$*" ;;
+    raw) shift; raw "$*" ;;
     shot) shot "${2:-}" ;;
     *) sed -n '2,29p' "$0" | sed 's/^# \?//'; exit 2 ;;
 esac

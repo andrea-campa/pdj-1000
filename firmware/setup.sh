@@ -3,7 +3,7 @@
 #   stock   turns the stock player back on:   adb shell setprop debug.y1stock 1
 #   nostock turns the stock player off again: adb shell setprop debug.y1stock 0
 
-MARK=/data/system/pdj1000-setup
+MARK=/data/system/ydj1000-setup
 STOCK=com.innioasis.y1
 UNUSED="com.android.protips com.android.dreams.basic com.android.dreams.phototable com.mediatek.appguide.plugin com.mediatek.appwidget.worldclock"
 

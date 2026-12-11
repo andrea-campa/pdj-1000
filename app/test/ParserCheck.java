@@ -1,12 +1,12 @@
-import app.y1deck.export.Analysis;
-import app.y1deck.export.Cue;
-import app.y1deck.export.ExportReader;
-import app.y1deck.export.Keys;
-import app.y1deck.export.Library;
-import app.y1deck.export.Playlist;
-import app.y1deck.export.SortKey;
-import app.y1deck.export.Tag;
-import app.y1deck.export.Track;
+import app.ydj1000.export.Analysis;
+import app.ydj1000.export.Cue;
+import app.ydj1000.export.ExportReader;
+import app.ydj1000.export.Keys;
+import app.ydj1000.export.Library;
+import app.ydj1000.export.Playlist;
+import app.ydj1000.export.SortKey;
+import app.ydj1000.export.Tag;
+import app.ydj1000.export.Track;
 
 import java.io.File;
 

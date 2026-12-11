@@ -11,10 +11,10 @@ from PIL import Image, ImageDraw
 
 W, H, SCALE = 480, 360, 3
 FPS, FRAMES = 20, 76
-NAME = "PDJ-1000"
+NAME = "YDJ-1000"
 CELL_W, CELL_H, GAP, BAR, SLANT = 45, 104, 10, 8, 0.09
 LEFT, TOP = (W - len(NAME) * CELL_W - (len(NAME) - 1) * GAP) / 2 - 4, 112
-LIT = {"P": "a b e f g1 g2", "D": "a b c d i l", "J": "b c d e", "-": "g1 g2", "1": "b c", "0": "a b c d e f"}
+LIT = {"Y": "f b g1 g2 l", "P": "a b e f g1 g2", "D": "a b c d i l", "J": "b c d e", "-": "g1 g2", "1": "b c", "0": "a b c d e f"}
 SEGMENTS = "a b c d e f g1 g2 h i j k l m".split()
 
 
@@ -23,7 +23,7 @@ def mix(a, b, t):
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
 
 
-# as in app/src/app/y1deck/ui/Ui.java: SCREEN, FG, ACCENT, SEL_STRONG, and a faint SEL for what is off
+# as in app/src/app/ydj1000/ui/Ui.java: SCREEN, FG, ACCENT, SEL_STRONG, and a faint SEL for what is off
 SCREEN, FG, BLUE, NOISE = (0x16, 0x16, 0x16), (0xF2, 0xF2, 0xF2), (0x3D, 0x9B, 0xFF), (0x2F, 0x56, 0x85)
 OFF = mix(SCREEN, (0x25, 0x40, 0x5F), 0.42)
 

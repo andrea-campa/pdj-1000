@@ -1,15 +1,15 @@
-# PDJ-1000
+# YDJ-1000
 
-[![CI](https://github.com/andrea-campa/pdj-1000/actions/workflows/ci.yml/badge.svg)](https://github.com/andrea-campa/pdj-1000/actions/workflows/ci.yml)
+[![CI](https://github.com/andrea-campa/ydj-1000/actions/workflows/ci.yml/badge.svg)](https://github.com/andrea-campa/ydj-1000/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A rekordbox player for the [Innioasis Y1](https://innioasis.com), a small Android 4.2 music
-player with a click wheel. PDJ-1000 reads a rekordbox USB export straight from the player's
+player with a click wheel. YDJ-1000 reads a rekordbox USB export straight from the player's
 storage and plays it like a CDJ: waveforms, cues, beat grids, playlists and My Tags, all
 driven by the wheel. Edits made on the player go back into the export, so rekordbox's
 Update Collection picks them up.
 
-> PDJ-1000 is an independent project. It is not made, endorsed or supported by AlphaTheta
+> YDJ-1000 is an independent project. It is not made, endorsed or supported by AlphaTheta
 > (Pioneer DJ) or Innioasis. rekordbox, CDJ and XDJ are trademarks of AlphaTheta Corporation.
 
 ## Features
@@ -59,10 +59,10 @@ Tested on the Y1:
 | Path | What |
 |---|---|
 | `app/` | The Android app: Java 8 language level, API 17, built without Gradle |
-| `app/src/app/y1deck/export/` | rekordbox export readers and writers (`export.pdb`, `exportExt.pdb`, `exportLibrary.db`, ANLZ). Plain Java, runs on a computer too |
+| `app/src/app/ydj1000/export/` | rekordbox export readers and writers (`export.pdb`, `exportExt.pdb`, `exportLibrary.db`, ANLZ). Plain Java, runs on a computer too |
 | `app/test/` | Checks: `run.sh` runs the ones that need no export; the others run against a real export |
-| `helper/` | PDJ-1000 Helper, a small system app for what an ordinary app can't do: the clock, Bluetooth pairing, turning off and restarting |
-| `firmware/` | Builds a Y1 firmware with both apps built in, which starts straight into PDJ-1000 |
+| `helper/` | YDJ-1000 Helper, a small system app for what an ordinary app can't do: the clock, Bluetooth pairing, turning off and restarting |
+| `firmware/` | Builds a Y1 firmware with both apps built in, which starts straight into YDJ-1000 |
 
 ## Building
 
@@ -77,21 +77,21 @@ location.
 app/build.sh
 ```
 
-This writes `app/build/pdj1000.apk`, signed with `app/signing/y1deck.keystore`. The keystore
+This writes `app/build/ydj1000.apk`, signed with `app/signing/ydj1000.keystore`. The keystore
 is made on the first build and never committed. Its password comes from the `KS_PASS`
-environment variable or, on a Mac, the Keychain item `y1deck-signing`.
+environment variable or, on a Mac, the Keychain item `ydj1000-signing`.
 
 Install it on a Y1 with USB debugging on:
 
 ```bash
-adb install -r app/build/pdj1000.apk
+adb install -r app/build/ydj1000.apk
 ```
 
 ### The helper
 
 The Y1's firmware is signed with Android's public platform test key, so an app signed with
 that key gets system permissions without root. The helper pins the release certificate of
-`app.y1deck`; a CI build signed with a throwaway key will not be allowed to call it. If you
+`app.ydj1000`; a CI build signed with a throwaway key will not be allowed to call it. If you
 sign the app with another key, update `CLIENT_CERT` in the helper and the app certificate in
 `firmware/build.py`. Download the key into `helper/signing/` (it is not committed), then
 build:
@@ -101,7 +101,7 @@ mkdir -p helper/signing && for f in platform.pk8 platform.x509.pem; do curl -s "
 ```
 
 ```bash
-helper/build.sh && adb install -r helper/build/pdj1000helper.apk
+helper/build.sh && adb install -r helper/build/ydj1000helper.apk
 ```
 
 The build refuses a key that is not Android's public test key.
@@ -115,12 +115,12 @@ app/test/run.sh
 Needs `sqlite3`. CI runs the same build and checks on every push to `main` and on pull requests,
 including the firmware safety checks in `firmware/test_build.py`.
 
-## Firmware with PDJ-1000 built in
+## Firmware with YDJ-1000 built in
 
 `firmware/build.py` turns the stock Y1 3.1.2 `rom.zip` (from Innioasis, not included here)
 into one that:
 
-- starts straight into PDJ-1000, with both apps built in and its own start-up animation
+- starts straight into YDJ-1000, with both apps built in and its own start-up animation
 - keeps the stock player and a few unused apps installed but turned off
 - turns Android's own click sounds off
 - keeps adb on
@@ -133,7 +133,7 @@ don't start every Y1. Build both apps first, then, with Pillow installed:
 python3 firmware/build.py <stock rom.zip> <out folder>
 ```
 
-Flash the new `pdj1000-<date>_rom.zip` with the Innioasis Updater (Install from a file).
+Flash the new `ydj1000-<date>_rom.zip` with the Innioasis Updater (Install from a file).
 Keep its name: the Updater recognises files by name and may flash an older file of the same
 name it still has unpacked. Flashing can erase the player's storage, so save your edits to
 the export and back up the settings first.

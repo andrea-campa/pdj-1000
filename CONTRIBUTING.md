@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. PDJ-1000 runs on one specific, old device, so a few rules matter more
+Thanks for helping. YDJ-1000 runs on one specific, old device, so a few rules matter more
 than usual.
 
 ## Setup
@@ -13,7 +13,7 @@ scripts call the Android build tools directly.
 - **Android 4.2 (API 17).** No Java 8+ library APIs (lambdas are fine, d8 desugars them),
   and check every new framework call against API 17.
 - **Test on a Y1.** There is no emulator setup or web mock. Install with
-  `adb install -r app/build/pdj1000.apk` and drive the player with `app/tools/y1.sh`:
+  `adb install -r app/build/ydj1000.apk` and drive the player with `app/tools/y1.sh`:
   - `app/tools/y1.sh keys "d2 c"` turns the wheel twice and presses Centre
   - `app/tools/y1.sh shot /tmp/s.png` takes a screenshot
   - plain `adb shell input keyevent` works too, but is much slower.

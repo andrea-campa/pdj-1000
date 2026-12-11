@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds build/pdj1000.apk with the plain Android build tools (no Gradle).
-# Signing password: $KS_PASS, or the macOS Keychain item "y1deck-signing".
+# Builds build/ydj1000.apk with the plain Android build tools (no Gradle).
+# Signing password: $KS_PASS, or the macOS Keychain item "ydj1000-signing".
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -8,16 +8,16 @@ SDK="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
 BT="$SDK/build-tools/35.0.0"
 JAR="$SDK/platforms/android-34/android.jar"
 OUT="$HERE/build"
-KS="$HERE/signing/y1deck.keystore"
+KS="$HERE/signing/ydj1000.keystore"
 
 for tool in "$BT/aapt2" "$BT/d8" "$BT/zipalign" "$BT/apksigner" "$JAR"; do
     [ -e "$tool" ] || { echo "Missing $tool. Install platforms;android-34 and build-tools;35.0.0 with sdkmanager."; exit 1; }
 done
 
 if [ -z "${KS_PASS:-}" ]; then
-    KS_PASS="$(security find-generic-password -s y1deck-signing -w 2>/dev/null || true)"
+    KS_PASS="$(security find-generic-password -s ydj1000-signing -w 2>/dev/null || true)"
 fi
-[ -n "$KS_PASS" ] || { echo "No signing password. Set KS_PASS or add the Keychain item y1deck-signing."; exit 1; }
+[ -n "$KS_PASS" ] || { echo "No signing password. Set KS_PASS or add the Keychain item ydj1000-signing."; exit 1; }
 export KS_PASS
 
 if [ -d "$OUT" ]; then rm -r "$OUT"; fi
@@ -52,11 +52,11 @@ if [ ! -f "$KS" ]; then
     mkdir -p "$(dirname "$KS")"
     echo "No signing key at $KS; creating a new one. An APK signed with it cannot update an install made with another key, and the helper/firmware certificate pins will need the new key." >&2
     # no redirect: keytool reports a bad password on stdout, and hiding it made the build fail silently
-    keytool -genkeypair -keystore "$KS" -alias y1deck -keyalg RSA -keysize 3072 -validity 10000 \
-        -storepass:env KS_PASS -keypass:env KS_PASS -dname "CN=PDJ-1000"
+    keytool -genkeypair -keystore "$KS" -alias ydj1000 -keyalg RSA -keysize 3072 -validity 10000 \
+        -storepass:env KS_PASS -keypass:env KS_PASS -dname "CN=YDJ-1000"
 fi
 chmod 600 "$KS" 2>/dev/null || true
-"$BT/apksigner" sign --ks "$KS" --ks-key-alias y1deck --ks-pass env:KS_PASS --min-sdk-version 17 \
-    --out "$OUT/pdj1000.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --min-sdk-version 17 "$OUT/pdj1000.apk"
-echo "Built $OUT/pdj1000.apk ($(du -h "$OUT/pdj1000.apk" | cut -f1))"
+"$BT/apksigner" sign --ks "$KS" --ks-key-alias ydj1000 --ks-pass env:KS_PASS --min-sdk-version 17 \
+    --out "$OUT/ydj1000.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --min-sdk-version 17 "$OUT/ydj1000.apk"
+echo "Built $OUT/ydj1000.apk ($(du -h "$OUT/ydj1000.apk" | cut -f1))"

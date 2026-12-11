@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds a Y1 firmware with PDJ-1000 built in, from the stock 3.1.2 rom.zip.
+"""Builds a Y1 firmware with YDJ-1000 built in, from the stock 3.1.2 rom.zip.
 
     python3 firmware/build.py <stock rom.zip> <out folder>
 
@@ -22,7 +22,7 @@ import zlib
 import artwork
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APPS = {"PDJ1000.apk": "../app/build/pdj1000.apk", "PDJ1000Helper.apk": "../helper/build/pdj1000helper.apk"}
+APPS = {"YDJ1000.apk": "../app/build/ydj1000.apk", "YDJ1000Helper.apk": "../helper/build/ydj1000helper.apk"}
 # The 3.1.2 preloader. The one in older firmware does not start every Y1, so nothing else is accepted.
 PRELOADER, PRELOADER_SHA1 = "preloader_g368_nyx.bin", "86733d90f71e6594531db2454e259743597c8506"
 DIR, FILE, LINK = 0o040755, 0o100644, 0o120777
@@ -35,7 +35,7 @@ def check(ok, message):
 
 
 INIT = b"""
-# ---- PDJ-1000 ----
+# ---- YDJ-1000 ----
 # The first of the two start-up animations Android looks for.
 on post-fs-data
     symlink /y1/bootanimation.zip /data/local/bootanimation.zip
@@ -65,7 +65,7 @@ on property:debug.y1stock=0
     start y1nostock
 """
 USB = b"""
-# PDJ-1000: keep adb on whatever USB mode gets saved
+# YDJ-1000: keep adb on whatever USB mode gets saved
 on property:persist.sys.usb.config=mass_storage
     setprop persist.sys.usb.config mass_storage,adb
 
@@ -251,14 +251,14 @@ def main():
     stock, folder = sys.argv[1:]
     # A new name each time: the Updater unpacks a zip into a folder named after it, and flashes that folder again
     # when it is already there, whatever the zip holds now.
-    out = os.path.join(folder, time.strftime("pdj1000-%Y%m%d-%H%M%S_rom.zip"))
+    out = os.path.join(folder, time.strftime("ydj1000-%Y%m%d-%H%M%S_rom.zip"))
     os.makedirs(folder, exist_ok=True)
-    app_apk = os.path.abspath(os.path.join(HERE, APPS["PDJ1000.apk"]))
-    helper_apk = os.path.abspath(os.path.join(HERE, APPS["PDJ1000Helper.apk"]))
+    app_apk = os.path.abspath(os.path.join(HERE, APPS["YDJ1000.apk"]))
+    helper_apk = os.path.abspath(os.path.join(HERE, APPS["YDJ1000Helper.apk"]))
     with zipfile.ZipFile(stock) as src:
         check_entries(src)
-        check_apk(app_apk, "app.y1deck", "f8ec3bcf99c1caae5af6c20d66b8d9ab5fc59f970e5d8ce0d95a8b71399ee150")
-        check_apk(helper_apk, "app.pdj1000helper", "c8a2e9bccf597c2fb6dc66bee293fc13f2fc47ec77bc6b2b0d52c11f51192ab8")
+        check_apk(app_apk, "app.ydj1000", "f8ec3bcf99c1caae5af6c20d66b8d9ab5fc59f970e5d8ce0d95a8b71399ee150")
+        check_apk(helper_apk, "app.ydj1000helper", "c8a2e9bccf597c2fb6dc66bee293fc13f2fc47ec77bc6b2b0d52c11f51192ab8")
         new = {"boot.img": boot_image(src.read("boot.img"), artwork.animation()),
                "logo.bin": logo(src.read("logo.bin"), artwork.rgb565(artwork.frame()))}
         part = out + ".part"

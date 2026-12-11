@@ -1,8 +1,8 @@
-import app.y1deck.export.Analysis;
-import app.y1deck.export.BeatGrid;
-import app.y1deck.export.Cue;
-import app.y1deck.export.CueLists;
-import app.y1deck.export.SafeReplace;
+import app.ydj1000.export.Analysis;
+import app.ydj1000.export.BeatGrid;
+import app.ydj1000.export.Cue;
+import app.ydj1000.export.CueLists;
+import app.ydj1000.export.SafeReplace;
 
 import java.io.File;
 import java.nio.file.Files;
